@@ -584,3 +584,99 @@ def test_ad_application_notifies_super_admin_and_checkout_waits_for_approval(use
     assert checkout_payload['metadata']['renewal_amount_kobo'] == 580000
     assert checkout_payload['metadata']['billing_mode'] == 'MONTHLY_SUBSCRIPTION'
     assert checkout_payload['plan'] == 'PLN_FEATURED_CUSTOM'
+
+
+@pytest.mark.django_db
+@override_settings(ADS_PAYSTACK_SECRET_KEY='sk_test_example', ADS_POLICY_APPROVED=True)
+def test_checkout_generates_a_fresh_reference_when_previous_attempt_exists(users):
+    owner, _, _ = users
+    campaign = Campaign.objects.create(
+        owner=owner, brand_name='Campus Studio', description='Fashion', ad_category='Fashion',
+        image_url='https://example.com/ad.jpg', destination_url='https://example.com',
+        contact_email=owner.email, plan='CAMPUS', applicant_community='STUDENT',
+        status=Campaign.Status.APPROVED, reference='ad-previous-attempt',
+    )
+    client = APIClient()
+    client.force_authenticate(owner)
+
+    def initialize_checkout(*args, **kwargs):
+        reference = kwargs['payload']['reference']
+        return {
+            'reference': reference,
+            'authorization_url': f'https://checkout.paystack.com/{reference}',
+        }
+
+    with patch('apps.advertising.views.plan_code', return_value='PLN_CAMPUS_TEST'), patch(
+        'apps.advertising.views.ads_paystack_request', side_effect=initialize_checkout,
+    ) as paystack:
+        response = client.post(f'/api/v1/ads/{campaign.pk}/checkout/')
+
+    assert response.status_code == 200, response.data
+    payload = paystack.call_args.kwargs['payload']
+    assert payload['reference'] != 'ad-previous-attempt'
+    assert payload['reference'].startswith('ad-')
+    campaign.refresh_from_db()
+    assert campaign.reference == payload['reference']
+    assert response.data['checkout_url'] == f"https://checkout.paystack.com/{payload['reference']}"
+
+
+@pytest.mark.django_db
+@override_settings(ADS_PAYSTACK_SECRET_KEY='test-secret')
+def test_webhook_reconciles_previous_checkout_by_signed_campaign_metadata(users):
+    owner, _, _ = users
+    campaign = Campaign.objects.create(
+        owner=owner, brand_name='Campus Studio', description='Fashion', ad_category='Fashion',
+        image_url='https://example.com/ad.jpg', destination_url='https://example.com',
+        contact_email=owner.email, plan='CAMPUS', applicant_community='STUDENT',
+        status=Campaign.Status.APPROVED, reference='ad-new-attempt',
+    )
+    old_reference = 'ad-previous-attempt'
+    body = json.dumps({
+        'event': 'charge.success',
+        'data': {
+            'reference': old_reference,
+            'metadata': {'ad_campaign_id': str(campaign.pk)},
+        },
+    }).encode()
+    signature = hmac.new(b'test-secret', body, hashlib.sha512).hexdigest()
+
+    with patch('apps.advertising.services.ads_paystack_request', return_value={
+        'reference': old_reference,
+        'amount': PRICES['CAMPUS'],
+        'currency': 'NGN',
+        'status': 'success',
+        'subscription': {'subscription_code': 'SUB_previous'},
+        'metadata': {'ad_campaign_id': str(campaign.pk)},
+    }) as verify:
+        response = APIClient().post(
+            '/api/v1/ads/paystack/webhook/',
+            data=body,
+            content_type='application/json',
+            HTTP_X_PAYSTACK_SIGNATURE=signature,
+        )
+
+    assert response.status_code == 200, response.data
+    verify.assert_called_once()
+    campaign.refresh_from_db()
+    assert campaign.status == Campaign.Status.ACTIVE
+    assert campaign.subscription_code == 'SUB_previous'
+    assert AdPayment.objects.filter(campaign=campaign, reference=old_reference).exists()
+
+
+@override_settings(ADS_PAYSTACK_SECRET_KEY='sk_test_example')
+def test_ads_paystack_duplicate_reference_returns_a_specific_retry_message():
+    response = BytesIO(json.dumps({
+        'status': False,
+        'code': 'duplicate_reference',
+    }).encode())
+    error = HTTPError(
+        'https://api.paystack.co/transaction/initialize',
+        400, 'duplicate reference', {}, response,
+    )
+    with patch('urllib.request.urlopen', side_effect=error):
+        with pytest.raises(PaymentProviderError, match='fresh checkout'):
+            ads_paystack_request(
+                '/transaction/initialize',
+                method='POST',
+                payload={'email': 'brand@example.com', 'amount': 350000, 'reference': 'ad-used'},
+            )
