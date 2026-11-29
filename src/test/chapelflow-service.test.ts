@@ -37,6 +37,30 @@ describe("ChapelFlow production workflow contracts", () => {
     );
   });
 
+  it("requests the selected member directory page and page size", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        success: true,
+        data: [],
+        pagination: {
+          count: 344,
+          num_pages: 7,
+          current_page: 3,
+          page_size: 50,
+          next: "/api/v1/members/?page=4",
+          previous: "/api/v1/members/?page=2",
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await memberService.list({ page: 3, pageSize: 50 });
+
+    const requestUrl = String(fetchMock.mock.calls[0]?.[0]);
+    expect(requestUrl).toContain("page=3");
+    expect(requestUrl).toContain("page_size=50");
+  });
+
   it("creates an attendance session with a JSON mutation payload", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
