@@ -356,7 +356,11 @@ class CheckoutView(APIView):
             )
             founding = campaign.founding_offer_awarded and not campaign.payments.exists()
             amount = FOUNDING_FIRST_MONTH_KOBO if founding else recurring_amount
-            reference = campaign.reference or f'ad-{uuid.uuid4().hex}'
+            # Paystack treats references as single-use. Reusing campaign.reference
+            # makes every retry fail with duplicate_reference, so issue a fresh
+            # reference for each checkout attempt. The signed transaction metadata
+            # keeps older attempts reconcilable by the webhook.
+            reference = f'ad-{uuid.uuid4().hex}'
             payload = {'email': campaign.owner.email, 'amount': amount, 'currency': 'NGN', 'reference': reference,
                 'channels': ['card'] if founding else ['card', 'direct_debit'],
                 'metadata': {'ad_campaign_id': str(campaign.id), 'program_id': str(campaign.program_id or ''),
