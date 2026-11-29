@@ -59,6 +59,8 @@ def ads_paystack_request(path: str, *, method: str = 'GET', payload: dict | None
         logger.warning('ads_paystack_request_failed path=%s status=%s code=%s', path, exc.code, error_code)
         if exc.code == 401:
             message = 'Paystack rejected the advertising payment credentials. Ask the Super Admin to check the advertising secret key in Railway.'
+        elif error_code == 'duplicate_reference':
+            message = 'Paystack has already used this checkout reference. Start a fresh checkout to continue.'
         elif exc.code == 403:
             message = 'Paystack blocked this payment account request. Ask the Super Admin to check Paystack API access and IP restrictions.'
         elif exc.code == 400 and path == '/plan':
@@ -213,7 +215,13 @@ def activate_payment(campaign, data):
         expected_amount = FOUNDING_FIRST_MONTH_KOBO if founding_first_payment else recurring_amount
         if amount != expected_amount:
             raise PaymentProviderError('The verified amount does not match the approved advertising offer.')
-        if campaign.reference != reference and campaign.subscription_code != code:
+        transaction_metadata = data.get('metadata')
+        metadata_campaign_id = (
+            transaction_metadata.get('ad_campaign_id')
+            if isinstance(transaction_metadata, dict) else None
+        )
+        metadata_matches_campaign = str(metadata_campaign_id or '') == str(campaign.pk)
+        if campaign.reference != reference and not metadata_matches_campaign and campaign.subscription_code != code:
             raise PaymentProviderError('Payment does not belong to this campaign.')
         paid_at = parse_datetime(str(data.get('paid_at') or '')) or timezone.now()
         if timezone.is_naive(paid_at):
@@ -316,6 +324,14 @@ def process_ad_webhook(request, *, allow_unmatched=False):
     campaign = Campaign.objects.filter(subscription_code=sub_code).first() if sub_code else None
     if not campaign and event == 'charge.success':
         campaign = Campaign.objects.filter(reference=data.get('reference')).first()
+        if not campaign:
+            metadata = data.get('metadata')
+            campaign_id = metadata.get('ad_campaign_id') if isinstance(metadata, dict) else None
+            if campaign_id:
+                try:
+                    campaign = Campaign.objects.filter(pk=campaign_id).first()
+                except (TypeError, ValueError):
+                    campaign = None
     if not campaign:
         if event in {'subscription.create', 'subscription.disable', 'subscription.not_renew', 'invoice.payment_failed', 'invoice.update', 'invoice.create'}:
             return True
