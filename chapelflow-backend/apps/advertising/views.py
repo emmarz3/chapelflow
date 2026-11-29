@@ -342,7 +342,7 @@ class CheckoutView(APIView):
         # clicks from creating multiple Paystack transactions for the same ad.
         with transaction.atomic():
             campaign = get_object_or_404(
-                Campaign.objects.select_for_update().select_related('owner', 'program'),
+                Campaign.objects.select_for_update().select_related('owner'),
                 pk=pk, owner=request.user,
             )
             if campaign.status != Campaign.Status.APPROVED or campaign.subscription_code:
