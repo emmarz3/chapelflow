@@ -424,6 +424,11 @@ class CheckoutView(APIView):
                     payload['callback_url'] = f"{settings.FRONTEND_URL.rstrip('/')}/app/advertise?campaign={campaign.id}"
                 if not founding:
                     payload['plan'] = recurring_plan
+                # Persist the reference before the external request. If Paystack
+                # accepts the initialization but the response times out, the next
+                # click must verify this same reference instead of creating a new charge.
+                campaign.reference = reference
+                campaign.save(update_fields=['reference'])
                 data = ads_paystack_request('/transaction/initialize', method='POST', payload=payload)
             except PaymentProviderError as exc:
                 return Response({'message': str(exc)}, status=502)
