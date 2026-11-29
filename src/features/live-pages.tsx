@@ -238,6 +238,8 @@ export function LiveMembersPage() {
   const [queryText, setQueryText] = useState("");
   const [status, setStatus] = useState("all");
   const [academicLevel, setAcademicLevel] = useState("all");
+  const [page, setPage] = useState(1);
+  const pageSize = 50;
   const [reportMonth, setReportMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -251,8 +253,8 @@ export function LiveMembersPage() {
     search: queryText,
     status: status === "all" ? undefined : status,
     academic_level: academicLevel === "all" ? undefined : academicLevel,
-    page: 1,
-    pageSize: 50,
+    page,
+    pageSize,
   };
   const chapelLeadership = user?.role === "chaplain" || user?.role === "student_chaplain";
   const query = useQuery({
@@ -305,6 +307,11 @@ export function LiveMembersPage() {
   const directoryErrorMessage = chapelLeadership ? monthlyReport.error : query.error;
   const refetchDirectory = chapelLeadership ? monthlyReport.refetch : query.refetch;
   const memberCount = chapelLeadership ? filteredReportRows.length : query.data?.total ?? 0;
+  const currentPage = chapelLeadership ? 1 : query.data?.page ?? page;
+  const currentPageSize = chapelLeadership ? pageSize : query.data?.pageSize ?? pageSize;
+  const totalPages = Math.max(1, Math.ceil(memberCount / currentPageSize));
+  const rangeStart = memberCount === 0 ? 0 : (currentPage - 1) * currentPageSize + 1;
+  const rangeEnd = rangeStart + rows.length - 1;
   const reportStudent = selected && monthlyReport.data?.students.find((student) => student.id === selected.id);
   const groupedRows = rows.reduce<Record<string, Member[]>>((groups, member) => {
     const level = member.level || "";
@@ -439,7 +446,10 @@ export function LiveMembersPage() {
       <div className="filter-bar">
         <SearchField
           value={queryText}
-          onChange={setQueryText}
+          onChange={(value) => {
+            setQueryText(value);
+            setPage(1);
+          }}
           placeholder="Search name, student ID, email, or phone"
         />
         <label>
@@ -447,7 +457,10 @@ export function LiveMembersPage() {
           <select
             aria-label="Academic level"
             value={academicLevel}
-            onChange={(event) => setAcademicLevel(event.target.value)}
+            onChange={(event) => {
+              setAcademicLevel(event.target.value);
+              setPage(1);
+            }}
           >
             <option value="all">All academic levels</option>
             {academicLevels.map((level) => (
@@ -460,7 +473,10 @@ export function LiveMembersPage() {
           <select
             aria-label="Member status"
             value={status}
-            onChange={(event) => setStatus(event.target.value)}
+            onChange={(event) => {
+              setStatus(event.target.value);
+              setPage(1);
+            }}
           >
             <option value="all">All statuses</option>
             <option value="pending">Pending approval</option>
@@ -469,7 +485,7 @@ export function LiveMembersPage() {
             <option value="inactive">Inactive</option>
           </select>
         </label>
-        <span>{memberCount} members</span>
+        <span>{memberCount.toLocaleString("en-NG")} total members</span>
       </div>
       {directoryPending ? (
         <LoadingState />
@@ -566,6 +582,30 @@ export function LiveMembersPage() {
             />
           )}
         </section>
+      )}
+      {!chapelLeadership && !directoryPending && !directoryError && memberCount > 0 && (
+        <nav className="member-pagination" aria-label="Member directory pagination">
+          <span aria-live="polite">
+            Showing {rangeStart.toLocaleString("en-NG")}–{rangeEnd.toLocaleString("en-NG")} of {memberCount.toLocaleString("en-NG")} members
+          </span>
+          <div className="member-pagination__actions">
+            <Button
+              variant="secondary"
+              disabled={currentPage <= 1 || query.isFetching}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+            >
+              Previous
+            </Button>
+            <span>Page {currentPage} of {totalPages}</span>
+            <Button
+              variant="secondary"
+              disabled={currentPage >= totalPages || query.isFetching}
+              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+            >
+              Next
+            </Button>
+          </div>
+        </nav>
       )}
       <Modal
         open={Boolean(selected)}
