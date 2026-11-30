@@ -490,6 +490,7 @@ class RoleOperationsDashboardView(APIView):
         record_qs = AttendanceRecord.objects.filter(
             session__branch_id__in=branch_ids,
             session__exclude_from_member_stats=False,
+            status__in=["PRESENT", "LATE"],
         )
         if is_group_leader:
             # Attendance stays chapel-controlled. Leaders see only aggregate
@@ -508,6 +509,14 @@ class RoleOperationsDashboardView(APIView):
                 "groups": len(group_rows),
                 "open_sessions": session_qs.filter(is_open=True).count(),
                 "attendance_today": record_qs.filter(checked_in_at__date=timezone.localdate()).count(),
+                "compulsory_attendance_today": record_qs.filter(
+                    checked_in_at__date=timezone.localdate(),
+                    session__attendance_requirement="REQUIRED",
+                ).count(),
+                "voluntary_participation_today": record_qs.filter(
+                    checked_in_at__date=timezone.localdate(),
+                    session__attendance_requirement="OPTIONAL",
+                ).count(),
                 "pending_reports": 0 if is_group_leader else ReportJob.objects.filter(branch_id__in=branch_ids, status__in=[ReportJobStatus.QUEUED, ReportJobStatus.RUNNING]).count(),
             },
             "live_sessions": [
@@ -517,6 +526,7 @@ class RoleOperationsDashboardView(APIView):
                     "state": session.state,
                     "opens_at": session.window_opens_at or session.opened_at,
                     "closes_at": session.window_closes_at,
+                    "attendance_requirement": session.attendance_requirement,
                     "check_ins": session.check_ins,
                 }
                 for session in session_qs.filter(is_open=True).annotate(check_ins=Count("records")).order_by("-opened_at")[:8]
