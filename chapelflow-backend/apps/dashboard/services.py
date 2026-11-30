@@ -535,7 +535,15 @@ def get_attendance_counts(
     unique = qs.filter(member__isnull=False).values("member").distinct().count()
     member_count = qs.filter(member__isnull=False).count()
     visitor_count = qs.filter(member__isnull=True, visitor__isnull=False).count()
-    
+    required_check_ins = qs.filter(
+        session__attendance_requirement="REQUIRED",
+        status__in=["PRESENT", "LATE"],
+    ).count()
+    voluntary_check_ins = qs.filter(
+        session__attendance_requirement="OPTIONAL",
+        status__in=["PRESENT", "LATE"],
+    ).count()
+
     # Calculate average per session
     sessions_count = session_qs.filter(
         opened_at__date__gte=start_date,
@@ -550,6 +558,8 @@ def get_attendance_counts(
         "average_attendance": round(average, 2),
         "member_attendance": member_count,
         "visitor_attendance": visitor_count,
+        "required_check_ins": required_check_ins,
+        "voluntary_check_ins": voluntary_check_ins,
     }
 
 
