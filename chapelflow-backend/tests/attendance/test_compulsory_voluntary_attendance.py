@@ -233,7 +233,6 @@ def test_manual_attendance_session_api_defaults_to_required_and_accepts_optional
 
 @pytest.mark.django_db
 def test_event_linked_session_api_inherits_optional_event_default(api_client, make_user, branch_a):
-    from apps.events.models import EventSchedule
     from apps.attendance.models import AttendanceSession
 
     admin = make_user(
@@ -288,7 +287,7 @@ def test_optional_event_offline_sync_keeps_registration_attended_and_is_idempote
         "client_record_id": client_record_id,
         "member_id": str(member_in_branch_a.id),
         "session_id": str(session.id),
-        "checked_in_at": timezone.now().isoformat(),
+        "checked_in_at": timezone.now(),
         "method": AttendanceMethod.SELF_CHECK_IN,
     }
 
