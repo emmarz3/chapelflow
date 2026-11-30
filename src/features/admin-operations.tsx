@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarClock,
   History,
+  RotateCcw,
   Pause,
   Play,
   ShieldCheck,
@@ -15,6 +16,7 @@ import {
   Button,
   ErrorState,
   LoadingState,
+  Modal,
   PageHeader,
   useToast,
 } from "../components/ui";
@@ -59,6 +61,8 @@ export function AdminOperationsPage() {
     id: string;
     status: string;
   } | null>(null);
+  const [statsResetTarget, setStatsResetTarget] = useState<AdminAttendanceSession | null>(null);
+  const [statsResetReason, setStatsResetReason] = useState("");
   const client = useQueryClient();
   const sessions = useQuery({
     queryKey: ["admin-attendance", "sessions"],
@@ -114,6 +118,20 @@ export function AdminOperationsPage() {
     onSuccess: () => {
       setCorrection(null);
       refreshAttendance();
+    },
+  });
+  const setMemberStatsExclusion = useMutation({
+    mutationFn: ({ id, excluded, reason }: { id: string; excluded: boolean; reason: string }) =>
+      adminAttendanceService.setMemberStatsExclusion(id, excluded, reason),
+    onSuccess: (_response, variables) => {
+      setStatsResetTarget(null);
+      setStatsResetReason("");
+      refreshAttendance();
+      toast(
+        variables.excluded
+          ? "This service has been removed from every student's attendance totals."
+          : "This service has been restored to attendance totals.",
+      );
     },
   });
   const revoke = useMutation({
