@@ -1636,14 +1636,14 @@ export function LiveEventsPage() {
             min="1"
             required
           />
-          <label className="field">
+          <label className="field" htmlFor="event-attendance-requirement">
             <span>Attendance expectation</span>
-            <select name="attendance_requirement" defaultValue="REQUIRED">
+            <select id="event-attendance-requirement" name="attendance_requirement" defaultValue="REQUIRED">
               <option value="REQUIRED">Compulsory — students are expected to attend</option>
               <option value="OPTIONAL">Voluntary — participation is encouraged</option>
             </select>
-            <small>Voluntary events are recorded as participation and do not count as missed services.</small>
           </label>
+          <small>Voluntary events are recorded as participation and do not count as missed services.</small>
           <label className="field">
             <span>Visibility</span>
             <select name="visibility">
