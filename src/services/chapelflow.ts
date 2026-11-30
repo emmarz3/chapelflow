@@ -1066,6 +1066,9 @@ export interface AdminAttendanceSession {
   window_opens_at: string | null;
   window_closes_at: string | null;
   record_count: number;
+  exclude_from_member_stats: boolean;
+  member_stats_excluded_at: string | null;
+  member_stats_exclusion_reason: string;
 }
 
 export interface AdminAuditLog {
@@ -1102,6 +1105,11 @@ export const adminAttendanceService = {
   transition: (id: string, action: "pause" | "resume" | "close") =>
     api.post<{ data: AdminAttendanceSession }>(
       `/admin/attendance/sessions/${encodeURIComponent(id)}/${action}`,
+    ),
+  setMemberStatsExclusion: (id: string, excluded: boolean, reason: string) =>
+    api.post<{ data: AdminAttendanceSession }>(
+      `/admin/attendance/sessions/${encodeURIComponent(id)}/member-stats-exclusion`,
+      { excluded, reason },
     ),
   records: () =>
     api.get<{ data: AdminAttendanceRecord[] }>("/admin/attendance/records"),
