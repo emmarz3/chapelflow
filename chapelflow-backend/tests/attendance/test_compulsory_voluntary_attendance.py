@@ -359,6 +359,68 @@ def test_optional_only_activity_does_not_trigger_repeated_absence_follow_up(
 
 
 @pytest.mark.django_db
+def test_used_attendance_session_cannot_be_reclassified(api_client, make_user, branch_a, member_in_branch_a):
+    admin = make_user(
+        email="attendance-reclassify-admin@test.com",
+        role=Roles.CHAPEL_ADMIN,
+        branch=branch_a,
+    )
+    session = AttendanceSession.objects.create(
+        branch=branch_a,
+        label="Compulsory chapel service",
+        attendance_requirement=AttendanceRequirement.REQUIRED,
+    )
+    AttendanceRecord.objects.create(
+        session=session,
+        member=member_in_branch_a,
+        method=AttendanceMethod.MANUAL,
+        status=AttendanceStatus.PRESENT,
+        checked_in_at=timezone.now(),
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.patch(
+        f"/api/v1/attendance/sessions/{session.id}/",
+        {"attendance_requirement": "OPTIONAL"},
+        format="json",
+    )
+
+    assert response.status_code == 400, response.data
+    session.refresh_from_db()
+    assert session.attendance_requirement == AttendanceRequirement.REQUIRED
+
+
+@pytest.mark.django_db
+def test_closed_attendance_session_cannot_be_reclassified_even_without_records(
+    api_client, make_user, branch_a
+):
+    admin = make_user(
+        email="closed-attendance-reclassify-admin@test.com",
+        role=Roles.CHAPEL_ADMIN,
+        branch=branch_a,
+    )
+    session = AttendanceSession.objects.create(
+        branch=branch_a,
+        label="Closed compulsory service",
+        attendance_requirement=AttendanceRequirement.REQUIRED,
+        is_open=False,
+        state=AttendanceSessionState.CLOSED,
+        closed_at=timezone.now(),
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.patch(
+        f"/api/v1/attendance/sessions/{session.id}/",
+        {"attendance_requirement": "OPTIONAL"},
+        format="json",
+    )
+
+    assert response.status_code == 400, response.data
+    session.refresh_from_db()
+    assert session.attendance_requirement == AttendanceRequirement.REQUIRED
+
+
+@pytest.mark.django_db
 def test_event_api_updates_default_without_reclassifying_existing_session(api_client, make_user, branch_a):
     from apps.attendance.services import get_or_open_session
     from apps.events.models import Event, EventSchedule
