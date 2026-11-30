@@ -87,7 +87,11 @@ export interface AttendanceMonthlyReport {
   compulsory_session_count: number;
   voluntary_session_count: number;
   voluntary_check_ins: number;
-  voluntary_events: { id: string; date: string; title: string; check_ins: number }[];
+  voluntary_events: {
+    id: string; date: string; title: string; check_ins: number;
+    attendees: { id: string; name: string; identifier: string; department: string; level: string; status: string }[];
+  }[];
+  voluntary_participation_trend: { date: string; check_ins: number }[];
 }
 export interface RoleWorkspacePayload {
   role: string;
