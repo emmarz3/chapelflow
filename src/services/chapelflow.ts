@@ -75,14 +75,19 @@ export interface DashboardPayload {
 export interface AttendanceMonthlyReport {
   month: string;
   branch_id: string;
-  services: { id: string; date: string; title: string; is_sunday: boolean }[];
+  services: { id: string; date: string; title: string; is_sunday: boolean; attendance_requirement: "REQUIRED" | "OPTIONAL" }[];
   students: {
     id: string; name: string; identifier: string; email: string; phone: string;
     programme: string; department: string; level: string; status: string; attendance_percentage: number | null;
     attended_services: number; total_services: number; last_seen: string;
+    voluntary_sessions_attended: number; total_recorded_participation: number;
     missed_sunday_services: string[]; service_attendance: Record<string, string>;
   }[];
   sunday_absentees: AttendanceMonthlyReport["students"];
+  compulsory_session_count: number;
+  voluntary_session_count: number;
+  voluntary_check_ins: number;
+  voluntary_events: { id: string; date: string; title: string; check_ins: number }[];
 }
 export interface RoleWorkspacePayload {
   role: string;
@@ -1065,6 +1070,7 @@ export interface AdminAttendanceSession {
   opened_at: string;
   window_opens_at: string | null;
   window_closes_at: string | null;
+  attendance_requirement: "REQUIRED" | "OPTIONAL";
   record_count: number;
   exclude_from_member_stats: boolean;
   member_stats_excluded_at: string | null;
@@ -1095,7 +1101,7 @@ export const adminAttendanceService = {
   createSession: (
     payload: Pick<
       AdminAttendanceSession,
-      "label" | "window_opens_at" | "window_closes_at"
+      "label" | "window_opens_at" | "window_closes_at" | "attendance_requirement"
     > & { branch: string },
   ) =>
     api.post<{ data: AdminAttendanceSession }>(
@@ -1157,6 +1163,8 @@ export const eventService = {
     api.get<PagedResponse<EventSummary>>(`/events${queryString(params)}`),
   create: (payload: Partial<EventSummary>) =>
     api.post<{ data: EventSummary }>("/events", payload),
+  updateAttendanceRequirement: (eventId: string, attendance_requirement: "REQUIRED" | "OPTIONAL") =>
+    api.patch<{ data: EventSummary }>(`/events/${encodeURIComponent(eventId)}`, { attendance_requirement }),
   register: (eventId: string, answers: Record<string, unknown> = {}) =>
     api.post<{ data: { id: string; status: "CONFIRMED" | "WAITLISTED" | "CANCELLED" } }>(
       `/events/${encodeURIComponent(eventId)}/registrations`,
