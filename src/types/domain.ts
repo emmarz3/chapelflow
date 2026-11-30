@@ -129,6 +129,8 @@ export interface AttendancePass {
     attended_services: number;
     missed_services: number;
     percentage: number | null;
+    voluntary_sessions_attended?: number;
+    total_recorded_participation?: number;
   };
 }
 
@@ -143,6 +145,7 @@ export interface EventSummary {
   registered: number;
   capacity: number;
   visibility: "public" | "private";
+  attendance_requirement?: "REQUIRED" | "OPTIONAL";
 }
 
 export interface Metric {
