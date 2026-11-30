@@ -195,6 +195,7 @@ export interface AttendancePayload {
     status: "scheduled" | "open" | "closed";
     opensAt: string;
     closesAt: string | null;
+    attendanceRequirement?: "REQUIRED" | "OPTIONAL";
     count: number;
     lateCount: number;
     manualCount: number;
