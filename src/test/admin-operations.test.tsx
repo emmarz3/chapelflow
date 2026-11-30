@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -9,7 +9,7 @@ import { adminAttendanceService, operationsService } from "../services/chapelflo
 vi.mock("../services/chapelflow", () => ({
   adminAttendanceService: {
     sessions: vi.fn(), records: vi.fn(), scanAttempts: vi.fn(),
-    createSession: vi.fn(), transition: vi.fn(), correct: vi.fn(),
+    createSession: vi.fn(), transition: vi.fn(), correct: vi.fn(), setMemberStatsExclusion: vi.fn(),
   },
   operationsService: { list: vi.fn() },
   securityService: { auditLogs: vi.fn(), sessions: vi.fn(), revokeSession: vi.fn(), revokeAllSessions: vi.fn() },
@@ -28,6 +28,7 @@ beforeEach(() => {
   vi.mocked(adminAttendanceService.records).mockResolvedValue({ data: [] });
   vi.mocked(adminAttendanceService.scanAttempts).mockResolvedValue({ data: [] });
   vi.mocked(adminAttendanceService.createSession).mockResolvedValue({ data: {} } as never);
+  vi.mocked(adminAttendanceService.setMemberStatsExclusion).mockResolvedValue({ data: {} } as never);
 });
 
 it("starts attendance with the selected chapel and time window", async () => {
@@ -108,6 +109,47 @@ it("stops an open attendance session and confirms that QR check-ins are blocked"
   await waitFor(() => expect(adminAttendanceService.transition).toHaveBeenCalledWith("service-open", "close"));
   expect(await screen.findByRole("status")).toHaveTextContent("New QR check-ins are blocked.");
   await waitFor(() => expect(screen.queryByRole("button", { name: "Stop attendance" })).not.toBeInTheDocument());
+});
+
+it("sends the attendance reset when the confirmation button is clicked", async () => {
+  const user = userEvent.setup();
+  const session = {
+    id: "service-reset",
+    label: "Pre-launch Sunday service",
+    venue: "",
+    state: "CLOSED" as const,
+    is_open: false,
+    opened_at: "2026-11-29T09:00:00Z",
+    window_opens_at: null,
+    window_closes_at: null,
+    record_count: 24,
+    exclude_from_member_stats: false,
+    member_stats_excluded_at: null,
+    member_stats_exclusion_reason: "",
+  };
+  vi.mocked(adminAttendanceService.sessions).mockResolvedValue({ data: [session] } as never);
+  vi.mocked(adminAttendanceService.setMemberStatsExclusion).mockResolvedValue({
+    data: { ...session, exclude_from_member_stats: true },
+  } as never);
+
+  renderPage();
+  await user.click(await screen.findByRole("button", { name: "Reset for everyone" }));
+  const dialog = await screen.findByRole("dialog");
+  await user.type(
+    within(dialog).getByLabelText("Reason for this change"),
+    "Initial live demonstration before official attendance tracking began.",
+  );
+
+  const confirm = within(dialog).getByRole("button", { name: "Confirm reset for everyone" });
+  expect(confirm).toBeEnabled();
+  await user.click(confirm);
+
+  await waitFor(() => expect(adminAttendanceService.setMemberStatsExclusion).toHaveBeenCalledWith(
+    "service-reset",
+    true,
+    "Initial live demonstration before official attendance tracking began.",
+  ));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 
 it("shows a retryable error if attendance records cannot be loaded", async () => {
