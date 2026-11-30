@@ -596,7 +596,7 @@ def get_attendance_rate(user) -> Optional[float]:
         attendance_requirement="REQUIRED",
         opened_at__date__gte=thirty_days_ago,
     ).filter(
-        Q(state="CLOSED") | Q(window_closes_at__lt=now),
+        Q(state="CLOSED") | Q(is_open=False) | Q(window_closes_at__lt=now),
     )
     member_counts_by_branch = dict(
         member_qs.values("branch_id").annotate(member_count=Count("id")).values_list("branch_id", "member_count")
