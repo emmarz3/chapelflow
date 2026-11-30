@@ -846,6 +846,7 @@ class MemberAttendancePassView(APIView):
             attendance_requirement=AttendanceRequirement.OPTIONAL,
         ).filter(
             models.Q(state=AttendanceSessionState.CLOSED)
+            | models.Q(is_open=False)
             | models.Q(window_closes_at__lt=now)
         )
         voluntary_sessions_attended = AttendanceRecord.objects.filter(
