@@ -529,6 +529,7 @@ def get_attendance_counts(
         session_id__in=session_ids,
         checked_in_at__date__gte=start_date,
         checked_in_at__date__lte=end_date,
+        status__in=["PRESENT", "LATE"],
     )
     
     total = qs.count()
@@ -655,7 +656,10 @@ def get_attendance_trend(
     session_ids = session_qs.values_list("id", flat=True)
     
     # Get attendance records for scoped sessions
-    qs = AttendanceRecord.objects.filter(session_id__in=session_ids)
+    qs = AttendanceRecord.objects.filter(
+        session_id__in=session_ids,
+        status__in=["PRESENT", "LATE"],
+    )
     
     return aggregate_by_time_period(
         qs, "checked_in_at", start_date, end_date, period=period
@@ -690,6 +694,7 @@ def get_attendance_by_method(
         session_id__in=session_ids,
         checked_in_at__date__gte=start_date,
         checked_in_at__date__lte=end_date,
+        status__in=["PRESENT", "LATE"],
     )
     
     return list(
