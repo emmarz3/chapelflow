@@ -3,6 +3,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from common.constants.attendance import AttendanceRequirement
+
 
 class AttendanceMethod(models.TextChoices):
     QR_CODE = "QR_CODE", "QR Code"
@@ -28,11 +30,6 @@ class AttendanceSessionState(models.TextChoices):
     OPEN = "OPEN", "Open"
     PAUSED = "PAUSED", "Paused"
     CLOSED = "CLOSED", "Closed"
-
-
-class AttendanceRequirement(models.TextChoices):
-    REQUIRED = "REQUIRED", "Compulsory"
-    OPTIONAL = "OPTIONAL", "Voluntary"
 
 
 class CheckInDevice(models.Model):
