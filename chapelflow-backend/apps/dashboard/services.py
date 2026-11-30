@@ -532,17 +532,21 @@ def get_attendance_counts(
     )
     
     total = qs.count()
-    unique = qs.filter(member__isnull=False).values("member").distinct().count()
-    member_count = qs.filter(member__isnull=False).count()
-    visitor_count = qs.filter(member__isnull=True, visitor__isnull=False).count()
-    required_check_ins = qs.filter(
+    unique = qs.filter(member__isnull=False, status__in=["PRESENT", "LATE"]).values("member").distinct().count()
+    member_count = qs.filter(member__isnull=False, status__in=["PRESENT", "LATE"]).count()
+    visitor_count = qs.filter(member__isnull=True, visitor__isnull=False, status__in=["PRESENT", "LATE"]).count()
+    required_queryset = qs.filter(
         session__attendance_requirement="REQUIRED",
         status__in=["PRESENT", "LATE"],
-    ).count()
-    voluntary_check_ins = qs.filter(
+    )
+    voluntary_queryset = qs.filter(
         session__attendance_requirement="OPTIONAL",
         status__in=["PRESENT", "LATE"],
-    ).count()
+    )
+    required_check_ins = required_queryset.count()
+    voluntary_check_ins = voluntary_queryset.count()
+    unique_required_attendees = required_queryset.filter(member__isnull=False).values("member").distinct().count()
+    unique_voluntary_attendees = voluntary_queryset.filter(member__isnull=False).values("member").distinct().count()
 
     # Calculate average per session
     sessions_count = session_qs.filter(
@@ -560,6 +564,8 @@ def get_attendance_counts(
         "visitor_attendance": visitor_count,
         "required_check_ins": required_check_ins,
         "voluntary_check_ins": voluntary_check_ins,
+        "unique_required_attendees": unique_required_attendees,
+        "unique_voluntary_attendees": unique_voluntary_attendees,
     }
 
 
@@ -582,9 +588,11 @@ def get_attendance_rate(user) -> Optional[float]:
     thirty_days_ago = timezone.now().date() - timedelta(days=30)
     attendance_data = get_attendance_counts(user, start_date=thirty_days_ago)
     
-    unique_attendees = attendance_data["unique_attendees"]
-    
-    return round((unique_attendees / active_members) * 100, 2)
+    unique_required_attendees = attendance_data["unique_required_attendees"]
+
+    # This is the official compulsory attendance rate. Voluntary check-ins
+    # are surfaced separately as engagement and cannot inflate compliance.
+    return round((unique_required_attendees / active_members) * 100, 2)
 
 
 def get_attendance_trend(
