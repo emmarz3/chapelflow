@@ -448,6 +448,7 @@ def attendance_analytics(queryset, *, days=90):
         status=EventRegistrationStatus.CONFIRMED,
         schedule__occurrence_start__gte=since,
         schedule__attendance_sessions__isnull=False,
+        schedule__attendance_sessions__exclude_from_member_stats=False,
     ).select_related("schedule").distinct()
 
     total_registered = 0
@@ -456,7 +457,7 @@ def attendance_analytics(queryset, *, days=90):
         recent.exclude(member__isnull=True).values_list("member_id", "session_id")
     )
     for reg in registrations:
-        for session in reg.schedule.attendance_sessions.all():
+        for session in reg.schedule.attendance_sessions.filter(exclude_from_member_stats=False):
             total_registered += 1
             if (reg.member_id, session.id) not in checked_in_member_session_pairs:
                 no_shows += 1
