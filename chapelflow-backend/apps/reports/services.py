@@ -44,38 +44,24 @@ def giving_report(branch, filters):
 
 def events_report(branch, filters):
     """
-    Phase 15: Events report generator.
-    
-    Generates report on events with attendance statistics:
-    - Event name, date, type
-    - Total attendance count
-    - Unique attendees
-    - Event category breakdown
-    
-    Filters:
-    - date_from/date_to: Filter by event date
-    - event_type: Filter by event type
-    - category_id: Filter by event category
+    Summarize event attendance using the saved classification of each
+    occurrence's attendance session. Actual check-ins are split between
+    compulsory compliance and voluntary participation.
     """
     from apps.events.models import Event
-    from apps.attendance.models import AttendanceSession
     from django.db.models import Q
-    
+
     qs = Event.objects.filter(branch=branch)
-    
-    # Apply filters
+
     if filters.get("date_from"):
-        qs = qs.filter(schedules__start_time__gte=filters["date_from"])
+        qs = qs.filter(schedules__occurrence_start__gte=filters["date_from"])
     if filters.get("date_to"):
-        qs = qs.filter(schedules__start_time__lte=filters["date_to"])
+        qs = qs.filter(schedules__occurrence_start__lte=filters["date_to"])
     if filters.get("event_type"):
         qs = qs.filter(event_type=filters["event_type"])
-    if filters.get("category_id"):
-        qs = qs.filter(category_id=filters["category_id"])
-    
-    # Aggregate attendance data
+
     return qs.values(
-        "id", "name", "event_type", "category__name", "attendance_requirement"
+        "id", "title", "event_type__name", "attendance_requirement"
     ).annotate(
         total_schedules=Count("schedules", distinct=True),
         total_attendance=Count(
