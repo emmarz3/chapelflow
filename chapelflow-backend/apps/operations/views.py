@@ -1046,6 +1046,7 @@ class AnalyticsOverviewView(APIView):
         members = Member.objects.filter(branch_id__in=branch_ids)
         attendance = AttendanceRecord.objects.filter(
             session__branch_id__in=branch_ids,
+            session__exclude_from_member_stats=False,
             checked_in_at__gte=start,
             checked_in_at__lt=end,
             status__in=["PRESENT", "LATE"],
