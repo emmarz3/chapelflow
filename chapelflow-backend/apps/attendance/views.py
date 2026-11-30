@@ -88,8 +88,14 @@ class AttendanceSessionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         if not user_can_access_branch(request.user, branch_id):
             return error_response("Attendance report not found.", status=404)
 
+        report_now = timezone.now()
         sessions = list(self.filter_queryset(self.get_queryset()).filter(
-            branch_id=branch_id, is_open=False, exclude_from_member_stats=False,
+            branch_id=branch_id,
+            exclude_from_member_stats=False,
+        ).filter(
+            models.Q(state=AttendanceSessionState.CLOSED)
+            | models.Q(is_open=False)
+            | models.Q(window_closes_at__lt=report_now)
         ).select_related("event_schedule", "event_schedule__event"))
         period_sessions = []
         required_sessions = []
