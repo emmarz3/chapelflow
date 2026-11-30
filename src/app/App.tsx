@@ -421,6 +421,8 @@ export function App() {
                     path="/app/admin/launch-reset"
                     element={<LaunchResetPage />}
                   />
+                </Route>
+                <Route element={<ProtectedRoute permission="attendance:write" />}>
                   <Route
                     path="/app/admin/control-room"
                     element={<AdminOperationsPage />}
