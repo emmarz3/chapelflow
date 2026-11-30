@@ -263,7 +263,15 @@ class MemberDashboardView(APIView):
             "upcoming_registrations": member.event_registrations.filter(
                 schedule__occurrence_start__gte=timezone.now()
             ).count(),
-            "recent_attendance_count": member.attendance_records.filter(session__exclude_from_member_stats=False).count(),
+            "recent_attendance_count": member.attendance_records.filter(
+                session__exclude_from_member_stats=False,
+                status__in=["PRESENT", "LATE"],
+            ).count(),
+            "recent_voluntary_participation_count": member.attendance_records.filter(
+                session__exclude_from_member_stats=False,
+                session__attendance_requirement="OPTIONAL",
+                status__in=["PRESENT", "LATE"],
+            ).values("session_id").distinct().count(),
         }
         
         # Validate with serializer
