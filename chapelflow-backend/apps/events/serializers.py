@@ -21,10 +21,12 @@ class EventTypeSerializer(serializers.ModelSerializer):
 
 
 class EventScheduleSerializer(serializers.ModelSerializer):
+    attendance_requirement = serializers.CharField(source="event.attendance_requirement", read_only=True)
+
     class Meta:
         model = EventSchedule
-        fields = ["id", "event", "occurrence_start", "occurrence_end", "is_cancelled"]
-        read_only_fields = ["id"]
+        fields = ["id", "event", "occurrence_start", "occurrence_end", "is_cancelled", "attendance_requirement"]
+        read_only_fields = ["id", "attendance_requirement"]
 
 
 class EventSerializer(ScopedFKValidationMixin, serializers.ModelSerializer):
@@ -47,6 +49,7 @@ class EventSerializer(ScopedFKValidationMixin, serializers.ModelSerializer):
         fields = [
             "id", "branch", "event_type", "event_type_name", "location", "location_name", "venue_name", "title", "description",
             "start_time", "end_time", "frequency", "recurrence_end_date",
+            "attendance_requirement",
             "is_public", "requires_registration", "capacity", "registration_deadline",
             "schedules", "registration_count", "created_at", "updated_at",
         ]
