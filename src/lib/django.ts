@@ -749,6 +749,7 @@ export async function djangoRequest(
         endsAt: closesAt,
         status,
         isOpen: session.is_open === true,
+        attendanceRequirement: session.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
         createdAt: str(session.opened_at),
         recordCount: Number(session.record_count || 0),
         raw: session,
@@ -762,6 +763,7 @@ export async function djangoRequest(
     return { data: sessions.map((session) => ({
       id: session.id, title: session.title, venue: session.venue, startsAt: session.startsAt,
       endsAt: session.endsAt, status: session.status, isOpen: session.isOpen,
+      attendanceRequirement: session.attendanceRequirement,
       createdAt: session.createdAt,
     })) };
   }
@@ -809,6 +811,7 @@ export async function djangoRequest(
           status: "open",
           opensAt: current.startsAt,
           closesAt: current.endsAt,
+          attendanceRequirement: current.attendanceRequirement,
           count: Number(raw.record_count || records.length),
           lateCount: records.filter((record) => record.status === "late").length,
           manualCount: records.filter((record) => record.method === "manual").length,
@@ -830,6 +833,7 @@ export async function djangoRequest(
       venue: body.venue,
       window_opens_at: opensAt.toISOString(),
       window_closes_at: closesAt.toISOString(),
+    attendance_requirement: body.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
     }));
   }
   const attendanceSessionDetail = route.match(/^\/attendance\/sessions\/([^/]+)$/);
