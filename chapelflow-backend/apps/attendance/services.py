@@ -485,7 +485,13 @@ def member_attendance_history(queryset, member_id):
     records = queryset.filter(
         member_id=member_id,
         session__exclude_from_member_stats=False,
-    ).select_related("session", "session__event_schedule").order_by("-checked_in_at")
+    ).filter(
+        models.Q(session__attendance_requirement="REQUIRED")
+        | models.Q(
+            session__attendance_requirement="OPTIONAL",
+            status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
+        )
+    ).select_related("session", "session__event_schedule", "session__event_schedule__event").order_by("-checked_in_at")
     return [
         {
             "id": str(r.id), "session_id": str(r.session_id), "method": r.method,
