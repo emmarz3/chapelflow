@@ -30,8 +30,10 @@ class AttendanceSessionSerializer(ScopedFKValidationMixin, serializers.ModelSeri
         fields = [
             "id", "branch", "event_schedule", "label", "venue", "opened_at",
             "closed_at", "is_open", "state", "window_opens_at", "window_closes_at", "record_count",
+            "exclude_from_member_stats", "member_stats_excluded_at",
+            "member_stats_exclusion_reason",
         ]
-        read_only_fields = ["id", "opened_at"]
+        read_only_fields = ["id", "opened_at", "exclude_from_member_stats", "member_stats_excluded_at", "member_stats_exclusion_reason"]
     
     def validate_branch(self, branch):
         """Phase 3: Validate user can access this branch."""
