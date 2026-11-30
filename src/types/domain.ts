@@ -120,6 +120,7 @@ export interface AttendancePass {
     state?: "upcoming" | "open" | "paused" | "closed";
     opens_at?: string;
     closes_at?: string | null;
+    attendance_requirement?: "REQUIRED" | "OPTIONAL";
   } | null;
   token: string | null;
   imageDataUrl: string | null;
