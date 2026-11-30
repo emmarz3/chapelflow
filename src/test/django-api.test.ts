@@ -128,6 +128,33 @@ describe("Django API integration", () => {
     ]);
   });
 
+  it("sends optional attendance expectation when creating a manual session through the normal attendance API", async () => {
+    const fetch = vi.fn().mockResolvedValue(response({
+      data: { id: "session-optional", attendance_requirement: "OPTIONAL" },
+    }, 201));
+    vi.stubGlobal("fetch", fetch);
+
+    await apiRequest("/attendance/sessions", {
+      method: "POST",
+      body: JSON.stringify({
+        branchId: "chapel-1",
+        title: "Wednesday Midweek Chapel",
+        venue: "Chapel Auditorium",
+        date: "2026-11-30",
+        opensAt: "18:00",
+        closesAt: "20:00",
+        attendance_requirement: "OPTIONAL",
+      }),
+    });
+
+    expect(String(fetch.mock.calls[0]?.[0])).toBe("/api/v1/attendance/sessions/");
+    expect(JSON.parse(fetch.mock.calls[0]?.[1].body)).toMatchObject({
+      branch: "chapel-1",
+      label: "Wednesday Midweek Chapel",
+      attendance_requirement: "OPTIONAL",
+    });
+  });
+
   it("sends super admin attendance start and stop to the secured Django endpoints", async () => {
     const fetch = vi.fn()
       .mockResolvedValueOnce(response({ data: { id: "session-1", state: "OPEN" } }, 201))
