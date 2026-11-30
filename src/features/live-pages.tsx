@@ -1393,6 +1393,8 @@ export function LiveEventsPage() {
   const [visibility, setVisibility] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [registerEvent, setRegisterEvent] = useState<EventSummary | null>(null);
+  const [expectationEvent, setExpectationEvent] = useState<EventSummary | null>(null);
+  const [expectationValue, setExpectationValue] = useState<"REQUIRED" | "OPTIONAL">("REQUIRED");
   const toast = useToast();
   const client = useQueryClient();
   const params = {
@@ -1411,6 +1413,15 @@ export function LiveEventsPage() {
     onSuccess: () => {
       setCreateOpen(false);
       toast("Event created successfully.");
+      void client.invalidateQueries({ queryKey: ["events"] });
+    },
+  });
+  const updateExpectation = useMutation({
+    mutationFn: ({ eventId, requirement }: { eventId: string; requirement: "REQUIRED" | "OPTIONAL" }) =>
+      eventService.updateAttendanceRequirement(eventId, requirement),
+    onSuccess: () => {
+      setExpectationEvent(null);
+      toast("Event expectation updated. Existing attendance sessions keep their saved classification.");
       void client.invalidateQueries({ queryKey: ["events"] });
     },
   });
@@ -1437,6 +1448,7 @@ export function LiveEventsPage() {
       venue: String(data.get("venue")),
       capacity: Number(data.get("capacity")),
       visibility: String(data.get("visibility")) as EventSummary["visibility"],
+      attendance_requirement: String(data.get("attendance_requirement")) === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
     });
   }
   return (
@@ -1494,11 +1506,14 @@ export function LiveEventsPage() {
               </div>
               <div className="event-card__body">
                 <div>
-                  <Badge
-                    tone={event.visibility === "public" ? "success" : "neutral"}
-                  >
-                    {event.visibility}
-                  </Badge>
+                  <div className="event-card__badges">
+                    <Badge tone={event.visibility === "public" ? "success" : "neutral"}>
+                      {event.visibility}
+                    </Badge>
+                    <Badge tone={event.attendance_requirement === "OPTIONAL" ? "neutral" : "warning"}>
+                      {event.attendance_requirement === "OPTIONAL" ? "Voluntary" : "Compulsory"}
+                    </Badge>
+                  </div>
                   <h2>{event.title}</h2>
                   <p>
                     <CalendarDays /> {event.date} · {event.time}
@@ -1518,12 +1533,25 @@ export function LiveEventsPage() {
                     />
                   </span>
                 </div>
-                <Button
-                  variant="secondary"
-                  onClick={() => setRegisterEvent(event)}
-                >
-                  {canWrite ? "Open event" : "Register"}
-                </Button>
+                <div className="button-row">
+                  <Button
+                    variant="secondary"
+                    onClick={() => setRegisterEvent(event)}
+                  >
+                    {canWrite ? "Open event" : "Register"}
+                  </Button>
+                  {canWrite && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setExpectationEvent(event);
+                        setExpectationValue(event.attendance_requirement || "REQUIRED");
+                      }}
+                    >
+                      Attendance setting
+                    </Button>
+                  )}
+                </div>
               </div>
             </article>
           ))}
@@ -1574,6 +1602,14 @@ export function LiveEventsPage() {
             required
           />
           <label className="field">
+            <span>Attendance expectation</span>
+            <select name="attendance_requirement" defaultValue="REQUIRED">
+              <option value="REQUIRED">Compulsory — students are expected to attend</option>
+              <option value="OPTIONAL">Voluntary — participation is encouraged</option>
+            </select>
+            <small>Voluntary events are recorded as participation and do not count as missed services.</small>
+          </label>
+          <label className="field">
             <span>Visibility</span>
             <select name="visibility">
               <option value="public">Public</option>
@@ -1586,6 +1622,39 @@ export function LiveEventsPage() {
             </div>
           )}
         </form>
+      </Modal>
+      <Modal
+        open={Boolean(expectationEvent)}
+        onClose={() => setExpectationEvent(null)}
+        title="Attendance expectation"
+        description="This setting applies to newly generated attendance sessions. Existing sessions keep their saved expectation."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setExpectationEvent(null)}>
+              Cancel
+            </Button>
+            <Button
+              loading={updateExpectation.isPending}
+              disabled={!expectationEvent}
+              onClick={() => expectationEvent && updateExpectation.mutate({ eventId: expectationEvent.id, requirement: expectationValue })}
+            >
+              Save expectation
+            </Button>
+          </>
+        }
+      >
+        <div className="form-grid">
+          <div className="field--full"><strong>{expectationEvent?.title}</strong></div>
+          <label className="field field--full">
+            <span>Attendance expectation</span>
+            <select value={expectationValue} onChange={(event) => setExpectationValue(event.target.value as "REQUIRED" | "OPTIONAL")}>
+              <option value="REQUIRED">Compulsory — students are expected to attend</option>
+              <option value="OPTIONAL">Voluntary — participation is encouraged</option>
+            </select>
+          </label>
+          <p className="field--full">Changing this setting will not reclassify attendance sessions that already exist.</p>
+          {updateExpectation.isError && <div className="form-error field--full">{message(updateExpectation.error)}</div>}
+        </div>
       </Modal>
       <Modal
         open={Boolean(registerEvent)}
