@@ -421,6 +421,52 @@ def test_closed_attendance_session_cannot_be_reclassified_even_without_records(
 
 
 @pytest.mark.django_db
+def test_student_pass_separates_required_rate_from_optional_participation(
+    api_client, branch_a, member_in_branch_a
+):
+    today = timezone.localdate()
+    required_attended = _closed_session(
+        branch_a,
+        label="Compulsory Sunday service",
+        requirement=AttendanceRequirement.REQUIRED,
+        service_date=today,
+    )
+    required_missed = _closed_session(
+        branch_a,
+        label="Compulsory midweek service",
+        requirement=AttendanceRequirement.REQUIRED,
+        service_date=today,
+    )
+    optional_attended = _closed_session(
+        branch_a,
+        label="Voluntary prayer meeting",
+        requirement=AttendanceRequirement.OPTIONAL,
+        service_date=today,
+    )
+
+    for session in (required_attended, optional_attended):
+        AttendanceRecord.objects.create(
+            session=session,
+            member=member_in_branch_a,
+            method=AttendanceMethod.MANUAL,
+            status=AttendanceStatus.PRESENT,
+            checked_in_at=session.window_opens_at + timedelta(minutes=5),
+        )
+
+    api_client.force_authenticate(user=member_in_branch_a.user)
+    response = api_client.get("/api/v1/attendance/pass/")
+
+    assert response.status_code == 200, response.data
+    summary = response.data["data"]["attendance_summary"]
+    assert summary["total_services"] == 2
+    assert summary["attended_services"] == 1
+    assert summary["missed_services"] == 1
+    assert summary["percentage"] == 50
+    assert summary["voluntary_sessions_attended"] == 1
+    assert summary["total_recorded_participation"] == 2
+
+
+@pytest.mark.django_db
 def test_event_api_updates_default_without_reclassifying_existing_session(api_client, make_user, branch_a):
     from apps.attendance.services import get_or_open_session
     from apps.events.models import Event, EventSchedule
