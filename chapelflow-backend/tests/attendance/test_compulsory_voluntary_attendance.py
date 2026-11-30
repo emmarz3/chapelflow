@@ -446,3 +446,31 @@ def test_dashboard_compulsory_rate_uses_required_member_session_opportunities_on
     assert active_members > 0
     expected = round((1 / (active_members * 2)) * 100, 1)
     assert get_attendance_rate(admin) == expected
+
+
+@pytest.mark.django_db
+def test_manual_check_in_records_optional_participation_without_requiring_absence(
+    api_client, make_user, branch_a, member_in_branch_a
+):
+    admin = make_user(
+        email="manual-optional-admin@test.com",
+        role=Roles.CHAPEL_ADMIN,
+        branch=branch_a,
+    )
+    session = AttendanceSession.objects.create(
+        branch=branch_a,
+        label="Voluntary midweek chapel",
+        attendance_requirement=AttendanceRequirement.OPTIONAL,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        "/api/v1/attendance/manual/",
+        {"session_id": str(session.id), "member_id": str(member_in_branch_a.id)},
+        format="json",
+    )
+
+    assert response.status_code == 201, response.data
+    record = AttendanceRecord.objects.get(session=session, member=member_in_branch_a)
+    assert record.status == AttendanceStatus.PRESENT
+    assert record.session.attendance_requirement == AttendanceRequirement.OPTIONAL
