@@ -319,6 +319,7 @@ def test_optional_session_cannot_be_corrected_to_absent(api_client, make_user, b
         member=member_in_branch_a,
         method=AttendanceMethod.MANUAL,
         status=AttendanceStatus.PRESENT,
+        checked_in_at=timezone.now(),
     )
     api_client.force_authenticate(user=admin)
 
