@@ -98,9 +98,11 @@ export interface RoleWorkspacePayload {
     groups: number;
     open_sessions: number;
     attendance_today: number;
+    compulsory_attendance_today?: number;
+    voluntary_participation_today?: number;
     pending_reports: number;
   };
-  live_sessions: { id: string; label: string; state: string; opens_at: string; closes_at: string | null; check_ins: number }[];
+  live_sessions: { id: string; label: string; state: string; opens_at: string; closes_at: string | null; attendance_requirement?: "REQUIRED" | "OPTIONAL"; check_ins: number }[];
 }
 export interface InventoryAlertsPayload {
   lowStock: ListRow[];
@@ -203,6 +205,7 @@ export interface AttendanceSessionSummary {
   startsAt: string;
   endsAt: string | null;
   status: "scheduled" | "active" | "paused" | "closed";
+  attendanceRequirement?: "REQUIRED" | "OPTIONAL";
   isOpen: boolean;
   createdAt: string;
 }
