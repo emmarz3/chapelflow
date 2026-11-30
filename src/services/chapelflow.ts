@@ -912,6 +912,7 @@ export const attendanceService = {
             date: string;
             recorded_at: string;
             status: string;
+            attendance_requirement?: "REQUIRED" | "OPTIONAL";
           }[];
         }>("/attendance/history/me"),
   sessions: (branchId: string) =>
