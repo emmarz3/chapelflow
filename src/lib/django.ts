@@ -1041,6 +1041,15 @@ export async function djangoRequest(
       json("POST", body),
     );
   }
+  const memberStatsExclusion = route.match(
+    /^\/admin\/attendance\/sessions\/([^/]+)\/member-stats-exclusion$/,
+  );
+  if (memberStatsExclusion && method === "POST") {
+    return call(
+      `/attendance/sessions/${encodeURIComponent(memberStatsExclusion[1]!)}/member-stats-exclusion/`,
+      json("POST", body),
+    );
+  }
   if (route === "/admin/attendance/records")
     return call("/attendance/records/");
   if (
