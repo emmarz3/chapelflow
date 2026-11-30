@@ -160,6 +160,7 @@ export function AdminOperationsPage() {
     create.mutate({
       branch: branchId,
       label: String(form.get("label")),
+      attendance_requirement: String(form.get("attendance_requirement")) === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
       window_opens_at: opens.toISOString(),
       window_closes_at: closes.toISOString(),
     });
@@ -237,6 +238,14 @@ export function AdminOperationsPage() {
                 <input name="label" required placeholder="Sunday worship" />
               </label>
               <label className="field">
+                <span>Attendance expectation</span>
+                <select name="attendance_requirement" defaultValue="REQUIRED">
+                  <option value="REQUIRED">Compulsory — students are expected to attend</option>
+                  <option value="OPTIONAL">Voluntary — participation is encouraged</option>
+                </select>
+                <small>Voluntary sessions are recorded but do not create absences or lower compulsory attendance.</small>
+              </label>
+              <label className="field">
                 <span>Opens</span>
                 <input name="opens" type="datetime-local" defaultValue={initialWindow.opens} required />
               </label>
@@ -285,6 +294,7 @@ export function AdminOperationsPage() {
                     <article key={session.id}>
                       <div>
                         <strong>{session.label || "Chapel service"}</strong>
+                        <small>{session.attendance_requirement === "OPTIONAL" ? "Voluntary participation" : "Compulsory attendance"}</small>
                         <small>{session.record_count} recorded</small>
                         {session.exclude_from_member_stats && (
                           <small>Excluded from student attendance totals</small>
