@@ -237,14 +237,14 @@ export function AdminOperationsPage() {
                 <span>Service name</span>
                 <input name="label" required placeholder="Sunday worship" />
               </label>
-              <label className="field">
+              <label className="field" htmlFor="attendance-requirement">
                 <span>Attendance expectation</span>
-                <select name="attendance_requirement" defaultValue="REQUIRED">
+                <select id="attendance-requirement" name="attendance_requirement" defaultValue="REQUIRED">
                   <option value="REQUIRED">Compulsory — students are expected to attend</option>
                   <option value="OPTIONAL">Voluntary — participation is encouraged</option>
                 </select>
-                <small>Voluntary sessions are recorded but do not create absences or lower compulsory attendance.</small>
               </label>
+              <small>Voluntary sessions are recorded but do not create absences or lower compulsory attendance.</small>
               <label className="field">
                 <span>Opens</span>
                 <input name="opens" type="datetime-local" defaultValue={initialWindow.opens} required />
