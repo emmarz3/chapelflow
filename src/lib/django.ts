@@ -545,9 +545,7 @@ export async function djangoRequest(
   if (eventDetail && method === "PATCH") {
     const response = await call(
       `/events/${encodeURIComponent(eventDetail[1]!)}/`,
-      json("PATCH", {
-        attendance_requirement: body.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
-      }),
+      json("PATCH", body),
     );
     return { data: event(row(response.data)) };
   }
