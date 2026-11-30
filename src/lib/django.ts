@@ -781,6 +781,7 @@ export async function djangoRequest(
     const summaries = sessions.map((session) => ({
       id: session.id, title: session.title, venue: session.venue, startsAt: session.startsAt,
       endsAt: session.endsAt, status: session.status, isOpen: session.isOpen,
+      attendanceRequirement: session.attendanceRequirement,
       createdAt: session.createdAt,
     }));
     if (!current) return { data: { session: null, records: [], sessions: summaries } };
