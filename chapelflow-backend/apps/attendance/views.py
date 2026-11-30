@@ -10,11 +10,12 @@ from datetime import date
 from uuid import UUID
 
 from apps.members.models import Member, MemberQRCode, is_student_community_member
+from common.constants.attendance import AttendanceRequirement
 from common.constants.roles import PermissionCodes, Roles
 from common.permissions.rbac import HasRolePermission
 from common.permissions.scoping import BranchScopedQuerysetMixin, user_can_access_branch
 from common.utils.responses import error_response, success_response
-from .models import AttendanceCheckpoint, AttendanceCorrection, AttendanceRecord, AttendanceScanAttempt, AttendanceSession, AttendanceSessionState, AttendanceRequirement, AttendanceStatus, CheckInDevice, VisitorAttendance
+from .models import AttendanceCheckpoint, AttendanceCorrection, AttendanceRecord, AttendanceScanAttempt, AttendanceSession, AttendanceSessionState, AttendanceStatus, CheckInDevice, VisitorAttendance
 from .serializers import (
     AttendanceRecordSerializer, AttendanceSessionSerializer, CheckInDeviceSerializer,
     KioskCheckInSerializer, ManualCheckInSerializer, OfflineSyncRequestSerializer, OfflineUsherScanSerializer, QRCheckInSerializer,
