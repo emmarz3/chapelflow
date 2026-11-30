@@ -359,6 +359,121 @@ def test_optional_only_activity_does_not_trigger_repeated_absence_follow_up(
 
 
 @pytest.mark.django_db
+def test_close_required_event_session_generates_absences_when_requested(
+    api_client, make_user, branch_a, member_in_branch_a
+):
+    from apps.events.models import EventRegistration, EventRegistrationStatus
+
+    admin = make_user(
+        email="close-required-event-admin@test.com",
+        role=Roles.CHAPEL_ADMIN,
+        branch=branch_a,
+    )
+    _, schedule = _make_event(branch_a, requirement=AttendanceRequirement.REQUIRED)
+    EventRegistration.objects.create(
+        schedule=schedule,
+        member=member_in_branch_a,
+        status=EventRegistrationStatus.CONFIRMED,
+    )
+    session = AttendanceSession.objects.create(
+        branch=branch_a,
+        event_schedule=schedule,
+        attendance_requirement=AttendanceRequirement.REQUIRED,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        f"/api/v1/attendance/sessions/{session.id}/close/",
+        {"generate_absences": True},
+        format="json",
+    )
+
+    assert response.status_code == 200, response.data
+    record = AttendanceRecord.objects.get(session=session, member=member_in_branch_a)
+    assert record.status == AttendanceStatus.ABSENT
+
+
+@pytest.mark.django_db
+def test_close_optional_event_session_never_generates_absences_even_when_requested(
+    api_client, make_user, branch_a, member_in_branch_a
+):
+    from apps.events.models import EventRegistration, EventRegistrationStatus
+
+    admin = make_user(
+        email="close-optional-event-admin@test.com",
+        role=Roles.CHAPEL_ADMIN,
+        branch=branch_a,
+    )
+    _, schedule = _make_event(branch_a, requirement=AttendanceRequirement.OPTIONAL)
+    EventRegistration.objects.create(
+        schedule=schedule,
+        member=member_in_branch_a,
+        status=EventRegistrationStatus.CONFIRMED,
+    )
+    session = AttendanceSession.objects.create(
+        branch=branch_a,
+        event_schedule=schedule,
+        attendance_requirement=AttendanceRequirement.OPTIONAL,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        f"/api/v1/attendance/sessions/{session.id}/close/",
+        {"generate_absences": True},
+        format="json",
+    )
+
+    assert response.status_code == 200, response.data
+    assert not AttendanceRecord.objects.filter(session=session, member=member_in_branch_a).exists()
+
+
+@pytest.mark.django_db
+def test_event_registration_no_show_analytics_ignore_optional_attendance_sessions(
+    branch_a, member_in_branch_a
+):
+    from apps.attendance.services import attendance_analytics
+    from apps.events.models import EventRegistration, EventRegistrationStatus
+
+    _, required_schedule = _make_event(branch_a, requirement=AttendanceRequirement.REQUIRED)
+    _, optional_schedule = _make_event(branch_a, requirement=AttendanceRequirement.OPTIONAL)
+    EventRegistration.objects.create(
+        schedule=required_schedule,
+        member=member_in_branch_a,
+        status=EventRegistrationStatus.CONFIRMED,
+    )
+    EventRegistration.objects.create(
+        schedule=optional_schedule,
+        member=member_in_branch_a,
+        status=EventRegistrationStatus.CONFIRMED,
+    )
+    required_session = AttendanceSession.objects.create(
+        branch=branch_a,
+        event_schedule=required_schedule,
+        attendance_requirement=AttendanceRequirement.REQUIRED,
+        is_open=False,
+        state=AttendanceSessionState.CLOSED,
+        closed_at=timezone.now(),
+    )
+    optional_session = AttendanceSession.objects.create(
+        branch=branch_a,
+        event_schedule=optional_schedule,
+        attendance_requirement=AttendanceRequirement.OPTIONAL,
+        is_open=False,
+        state=AttendanceSessionState.CLOSED,
+        closed_at=timezone.now(),
+    )
+
+    analytics = attendance_analytics(
+        AttendanceRecord.objects.filter(session__branch=branch_a),
+        days=30,
+    )
+
+    assert analytics["registrations_considered"] == 1
+    assert analytics["no_show_rate"] == 100.0
+    assert AttendanceRecord.objects.filter(session__in=[required_session, optional_session]).count() == 0
+
+
+@pytest.mark.django_db
 def test_used_attendance_session_cannot_be_reclassified(api_client, make_user, branch_a, member_in_branch_a):
     admin = make_user(
         email="attendance-reclassify-admin@test.com",
