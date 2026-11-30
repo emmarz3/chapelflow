@@ -541,10 +541,10 @@ export async function djangoRequest(
     return paged(await call(`/events/public/${suffix}`), event);
   if (route === "/events" && method === "GET")
     return paged(await call(`/events/${suffix}`), event);
-  const eventDetail = route.match(/^\\/events\\/([^/]+)$/);
+  const eventDetail = route.match(/^\/events\/([^/]+)$/);
   if (eventDetail && method === "PATCH") {
     const response = await call(
-      `/events/${encodeURIComponent(eventDetail[1]! )}/`,
+      `/events/${encodeURIComponent(eventDetail[1]!)}/`,
       json("PATCH", {
         attendance_requirement: body.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
       }),
