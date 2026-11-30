@@ -808,7 +808,7 @@ class MemberAttendancePassView(APIView):
         # retain is_open=True for administration, but it must never be offered
         # as the target for a rotating attendance code.
         session = (
-            AttendanceSession.objects.filter(
+            AttendanceSession.objects.select_related("event_schedule__event").filter(
                 branch=member.branch,
                 is_open=True,
                 state=AttendanceSessionState.OPEN,
@@ -872,7 +872,7 @@ class MemberAttendancePassView(APIView):
             "passStatus": "active" if member.membership_status == "ACTIVE" else "inactive",
             "session": None if session is None else {
                 "id": str(session.id),
-                "title": session.label or "Chapel service",
+                "title": session.label or (session.event_schedule.event.title if session.event_schedule_id else "Chapel service"),
                 "state": session_state,
                 "opens_at": session.window_opens_at or session.opened_at,
                 "closes_at": session.window_closes_at,
@@ -931,10 +931,14 @@ class MemberAttendanceHistoryView(APIView):
                 session__attendance_requirement=AttendanceRequirement.OPTIONAL,
                 status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
             )
-        ).select_related("session").order_by("-checked_in_at")[:100]
+        ).select_related("session", "session__event_schedule", "session__event_schedule__event").order_by("-checked_in_at")[:100]
         return success_response([
             {
-                "title": record.session.label or "Chapel service",
+                "title": record.session.label or (
+                    record.session.event_schedule.event.title
+                    if record.session.event_schedule_id
+                    else "Chapel service"
+                ),
                 "date": record.checked_in_at,
                 "recorded_at": record.checked_in_at,
                 "status": str(record.status).lower(),
