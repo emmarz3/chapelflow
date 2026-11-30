@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from django.utils import timezone
-from django.db import models
+from django.db import models, transaction
 from datetime import date
 from uuid import UUID
 
@@ -42,6 +42,7 @@ class AttendanceSessionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         "close": PermissionCodes.ATTENDANCE_CREATE,
         "pause": PermissionCodes.ATTENDANCE_CREATE,
         "resume": PermissionCodes.ATTENDANCE_CREATE,
+        "set_member_stats_exclusion": PermissionCodes.ATTENDANCE_CREATE,
     }
 
     def get_base_queryset(self):
@@ -73,7 +74,7 @@ class AttendanceSessionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             return error_response("Attendance report not found.", status=404)
 
         sessions = list(self.filter_queryset(self.get_queryset()).filter(
-            branch_id=branch_id, is_open=False,
+            branch_id=branch_id, is_open=False, exclude_from_member_stats=False,
         ))
         period_sessions = []
         sunday_sessions = []
@@ -137,6 +138,83 @@ class AttendanceSessionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             "students": student_rows,
             "sunday_absentees": [student for student in student_rows if student["missed_sunday_services"]],
         })
+
+    @action(detail=True, methods=["post"], url_path="member-stats-exclusion")
+    def set_member_stats_exclusion(self, request, pk=None):
+        """Exclude or restore one completed session in every member's attendance totals.
+
+        Raw attendance records, check-ins, and corrections are never deleted.
+        Only the member-facing reporting baseline changes.
+        """
+        if request.user.get_role_code() != Roles.SUPER_ADMIN:
+            return error_response("Only the Super Admin can reset attendance totals for everyone.", status=403)
+        if not user_has_completed_required_mfa(request.user):
+            return error_response("Complete multi-factor authentication before changing attendance totals.", status=403)
+
+        excluded = request.data.get("excluded")
+        if not isinstance(excluded, bool):
+            return error_response("excluded must be true or false.", status=400)
+        reason = request.data.get("reason")
+        reason = reason.strip() if isinstance(reason, str) else ""
+        if not reason or len(reason) > 500:
+            return error_response("Enter a reason of up to 500 characters.", status=400)
+
+        session = self.get_object()
+        now = timezone.now()
+        is_completed = (
+            session.state == AttendanceSessionState.CLOSED
+            or not session.is_open
+            or bool(session.window_closes_at and session.window_closes_at <= now)
+        )
+        if excluded and not is_completed:
+            return error_response("Only a completed attendance session can be excluded from member totals.", status=400)
+
+        with transaction.atomic():
+            locked_session = AttendanceSession.objects.select_for_update().get(pk=session.pk)
+            if locked_session.exclude_from_member_stats == excluded:
+                return success_response(
+                    AttendanceSessionSerializer(locked_session).data,
+                    message="This session already has the requested attendance reporting status.",
+                )
+
+            affected_members = locked_session.records.filter(
+                member__isnull=False,
+            ).values("member_id").distinct().count()
+            locked_session.exclude_from_member_stats = excluded
+            if excluded:
+                locked_session.member_stats_excluded_at = now
+                locked_session.member_stats_excluded_by = request.user
+                locked_session.member_stats_exclusion_reason = reason
+                update_fields = [
+                    "exclude_from_member_stats", "member_stats_excluded_at",
+                    "member_stats_excluded_by", "member_stats_exclusion_reason",
+                ]
+            else:
+                # Keep the last exclusion metadata for context; the audit trail
+                # records both the exclusion and restoration actions.
+                update_fields = ["exclude_from_member_stats"]
+            locked_session.save(update_fields=update_fields)
+
+        write_audit_log(
+            AuditAction.UPDATE,
+            "attendance.AttendanceSession",
+            locked_session.id,
+            user=request.user,
+            metadata={
+                "transition": "member_stats_excluded" if excluded else "member_stats_restored",
+                "reason": reason,
+                "affected_members": affected_members,
+                "records_preserved": True,
+            },
+        )
+        return success_response(
+            AttendanceSessionSerializer(locked_session).data,
+            message=(
+                "This session is now excluded from every student's attendance totals."
+                if excluded
+                else "This session has been restored to students' attendance totals."
+            ),
+        )
 
     def destroy(self, request, *args, **kwargs):
         session = self.get_object()
@@ -648,12 +726,27 @@ class MemberAttendancePassView(APIView):
             .first()
         )
         now = timezone.now()
-        completed_sessions = AttendanceSession.objects.filter(branch=member.branch).filter(
+        completed_sessions = AttendanceSession.objects.filter(
+            branch=member.branch,
+            exclude_from_member_stats=False,
+        ).filter(
             models.Q(state=AttendanceSessionState.CLOSED)
             | models.Q(window_closes_at__lt=now)
         )
-        attended_services = AttendanceRecord.objects.filter(member=member).values("session_id").distinct().count()
+        completed_session_ids = completed_sessions.values_list("id", flat=True)
+        member_session_records = AttendanceRecord.objects.filter(
+            member=member,
+            session_id__in=completed_session_ids,
+        )
+        attended_services = member_session_records.filter(
+            status__in=["PRESENT", "LATE"],
+        ).values("session_id").distinct().count()
+        excused_services = member_session_records.filter(
+            status="EXCUSED",
+        ).values("session_id").distinct().count()
         total_services = completed_sessions.count()
+        eligible_services = max(total_services - excused_services, 0)
+        missed_services = max(eligible_services - attended_services, 0)
         session_state = None
         if session is not None:
             session_state = session.state.lower()
@@ -686,8 +779,8 @@ class MemberAttendancePassView(APIView):
             "attendance_summary": {
                 "total_services": total_services,
                 "attended_services": attended_services,
-                "missed_services": max(total_services - attended_services, 0),
-                "percentage": round((attended_services / total_services) * 100) if total_services else None,
+                "missed_services": missed_services,
+                "percentage": round((attended_services / eligible_services) * 100) if eligible_services else None,
             },
         })
 
@@ -719,7 +812,10 @@ class MemberAttendanceHistoryView(APIView):
         member = Member.objects.filter(user=request.user).first()
         if request.user.get_role_code() != Roles.MEMBER or not is_student_community_member(member):
             return error_response("Attendance is available only to student accounts.", status=403)
-        records = AttendanceRecord.objects.filter(member=member).select_related("session").order_by("-checked_in_at")[:100]
+        records = AttendanceRecord.objects.filter(
+            member=member,
+            session__exclude_from_member_stats=False,
+        ).select_related("session").order_by("-checked_in_at")[:100]
         return success_response([
             {
                 "title": record.session.label or "Chapel service",
