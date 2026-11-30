@@ -276,7 +276,11 @@ def test_optional_event_offline_sync_keeps_registration_attended_and_is_idempote
         branch=branch_a,
         event_schedule=schedule,
         attendance_requirement=AttendanceRequirement.OPTIONAL,
+        is_open=False,
+        state=AttendanceSessionState.CLOSED,
+        closed_at=timezone.now(),
     )
+    assert generate_absences_for_session(session) == {"absences_created": 0}
     submitted_by = make_user(
         email="offline-usher@test.com",
         role=Roles.CHAPEL_ADMIN,
