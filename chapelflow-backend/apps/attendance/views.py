@@ -139,13 +139,36 @@ class AttendanceSessionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
                 status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
             ).values("session_id").annotate(check_ins=models.Count("id")).values_list("session_id", "check_ins")
         )
+        voluntary_attendees_by_session = {}
+        for record in AttendanceRecord.objects.filter(
+            session_id__in=optional_session_ids,
+            member_id__in=[student.id for student in students],
+            status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
+        ).select_related("member", "member__department", "member__user").order_by("member__last_name", "member__first_name"):
+            member = record.member
+            voluntary_attendees_by_session.setdefault(str(record.session_id), []).append({
+                "id": str(member.id),
+                "name": member.full_name,
+                "identifier": member.user.matric_no if member.user_id else "",
+                "department": member.department.name if member.department_id else "",
+                "level": member.academic_level or "",
+                "status": record.status,
+            })
         voluntary_events = [{
             "id": str(session.id),
             "date": service_date.isoformat(),
             "title": session.label or (session.event_schedule.event.title if session.event_schedule_id else "Voluntary chapel activity"),
             "check_ins": voluntary_checkins_by_session.get(session.id, 0),
+            "attendees": voluntary_attendees_by_session.get(str(session.id), []),
         } for session, service_date in voluntary_sessions]
         voluntary_check_ins = sum(item["check_ins"] for item in voluntary_events)
+        daily_voluntary_activity = {}
+        for event in voluntary_events:
+            daily_voluntary_activity[event["date"]] = daily_voluntary_activity.get(event["date"], 0) + event["check_ins"]
+        voluntary_participation_trend = [
+            {"date": activity_date, "check_ins": check_ins}
+            for activity_date, check_ins in sorted(daily_voluntary_activity.items())
+        ]
 
         student_rows = []
         for student in students:
@@ -195,6 +218,7 @@ class AttendanceSessionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             "voluntary_session_count": len(voluntary_sessions),
             "voluntary_check_ins": voluntary_check_ins,
             "voluntary_events": sorted(voluntary_events, key=lambda item: item["check_ins"], reverse=True),
+            "voluntary_participation_trend": voluntary_participation_trend,
         })
 
     @action(detail=True, methods=["post"], url_path="member-stats-exclusion")
