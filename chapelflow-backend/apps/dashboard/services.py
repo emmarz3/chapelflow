@@ -571,28 +571,52 @@ def get_attendance_counts(
 
 def get_attendance_rate(user) -> Optional[float]:
     """
-    Calculate attendance rate (unique attendees / active members).
-    
-    Returns:
-        Attendance rate percentage or None if no active members
+    Calculate compulsory attendance compliance over completed REQUIRED sessions
+    in the last 30 days.
+
+    Each active member contributes one eligible opportunity per completed
+    required session. Excused required sessions are removed from the denominator.
+    Optional activity never increases or decreases this rate.
     """
+    from apps.attendance.models import AttendanceRecord, AttendanceSession
     from apps.members.models import Member, MembershipStatus
-    
-    member_qs = get_scoped_queryset(Member, user)
-    active_members = member_qs.filter(membership_status=MembershipStatus.ACTIVE).count()
-    
+
+    member_qs = get_scoped_queryset(Member, user).filter(
+        membership_status=MembershipStatus.ACTIVE,
+    )
+    active_members = member_qs.count()
     if active_members == 0:
         return None
-    
-    # Get attendance for last 30 days
-    thirty_days_ago = timezone.now().date() - timedelta(days=30)
-    attendance_data = get_attendance_counts(user, start_date=thirty_days_ago)
-    
-    unique_required_attendees = attendance_data["unique_required_attendees"]
 
-    # This is the official compulsory attendance rate. Voluntary check-ins
-    # are surfaced separately as engagement and cannot inflate compliance.
-    return round((unique_required_attendees / active_members) * 100, 2)
+    now = timezone.now()
+    thirty_days_ago = now.date() - timedelta(days=30)
+    required_sessions = get_scoped_queryset(AttendanceSession, user).filter(
+        exclude_from_member_stats=False,
+        attendance_requirement="REQUIRED",
+        opened_at__date__gte=thirty_days_ago,
+    ).filter(
+        Q(state="CLOSED") | Q(window_closes_at__lt=now),
+    )
+    completed_required_count = required_sessions.count()
+    if completed_required_count == 0:
+        return None
+
+    records = AttendanceRecord.objects.filter(
+        session__in=required_sessions,
+        member__in=member_qs,
+    )
+    attended_opportunities = records.filter(
+        status__in=["PRESENT", "LATE"],
+    ).values("member_id", "session_id").distinct().count()
+    excused_opportunities = records.filter(
+        status="EXCUSED",
+    ).values("member_id", "session_id").distinct().count()
+
+    eligible_opportunities = active_members * completed_required_count - excused_opportunities
+    if eligible_opportunities <= 0:
+        return None
+
+    return round((attended_opportunities / eligible_opportunities) * 100, 1)
 
 
 def get_attendance_trend(
