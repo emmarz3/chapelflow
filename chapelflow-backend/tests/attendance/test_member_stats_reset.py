@@ -4,7 +4,6 @@ import pytest
 from django.utils import timezone
 
 from apps.attendance.models import AttendanceMethod, AttendanceRecord, AttendanceSession, AttendanceSessionState, AttendanceStatus
-from apps.accounts.models import User
 from common.constants.roles import Roles
 
 
