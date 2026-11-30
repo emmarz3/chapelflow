@@ -82,7 +82,10 @@ export function StudentDashboardPage() {
           <p className="eyebrow">Attendance checkpoint</p>
           <h2>{session?.title || "No service is open right now"}</h2>
           <p><Clock3 /> {displayDate(session?.opens_at)}</p>
-          <Badge tone={stateTone[state] ?? "neutral"}>{session ? state : "upcoming"}</Badge>
+          <div>
+            <Badge tone={stateTone[state] ?? "neutral"}>{session ? state : "upcoming"}</Badge>
+            {session && <Badge tone={session.attendance_requirement === "OPTIONAL" ? "neutral" : "warning"}>{session.attendance_requirement === "OPTIONAL" ? "Voluntary event" : "Compulsory service"}</Badge>}
+          </div>
         </div>
         <div className="student-attendance-card__action">
           <QrCode aria-hidden="true" />
@@ -92,8 +95,8 @@ export function StudentDashboardPage() {
       </section>
 
       <section className="student-summary-grid" aria-label="Your attendance summary">
-        <article><small>Compulsory services attended</small><strong>{summary?.attended_services ?? records.filter((record) => record.attendance_requirement !== "OPTIONAL").length}</strong><p>Official required services only</p></article>
-        <article><small>Voluntary events attended</small><strong>{summary?.voluntary_sessions_attended ?? records.filter((record) => record.attendance_requirement === "OPTIONAL").length}</strong><p>Optional chapel participation</p></article>
+        <article><small>Compulsory services attended</small><strong>{summary?.attended_services ?? records.filter((record) => record.attendance_requirement !== "OPTIONAL" && ["present", "late"].includes(record.status.toLowerCase())).length}</strong><p>Official required services only</p></article>
+        <article><small>Voluntary events attended</small><strong>{summary?.voluntary_sessions_attended ?? records.filter((record) => record.attendance_requirement === "OPTIONAL" && ["present", "late"].includes(record.status.toLowerCase())).length}</strong><p>Optional chapel participation</p></article>
         <article><small>Current status</small><strong>{session ? state : "Upcoming"}</strong><p>{session ? "For the current chapel service" : "No active attendance window"}</p></article>
         <article><small>Compulsory attendance rate</small><strong>{summary?.percentage == null ? "—" : `${summary.percentage}%`}</strong><p>{summary ? `${summary.missed_services} missed of ${summary.total_services} required services` : "Shown after completed required services are available."}</p></article>
       </section>
@@ -112,7 +115,7 @@ export function StudentDashboardPage() {
       <div className="student-content-grid">
         <section className="panel">
           <header className="panel-heading"><div><h2>Recent attendance</h2><p>Only your own records are shown here.</p></div><Link className="text-link" to="/app/my-attendance">View history</Link></header>
-          {records.length ? <div className="student-record-list">{records.slice(0, 4).map((record) => <article key={`${record.recorded_at}-${record.title}`}><CheckCircle2 /><div><strong>{record.title}</strong><small>{displayDate(record.recorded_at)}</small></div><Badge tone="success">{record.attendance_requirement === "OPTIONAL" ? record.status === "late" ? "Voluntary participation · late" : "Voluntary participation" : record.status}</Badge></article>)}</div> : <p className="empty-copy">Your completed attendance will appear here after you scan a live usher QR.</p>}
+          {records.length ? <div className="student-record-list">{records.slice(0, 4).map((record) => <article key={`${record.recorded_at}-${record.title}`}><CheckCircle2 /><div><strong>{record.title}</strong><small>{displayDate(record.recorded_at)}</small></div><Badge tone={record.status.toLowerCase() === "absent" ? "warning" : record.status.toLowerCase() === "excused" ? "neutral" : "success"}>{record.attendance_requirement === "OPTIONAL" ? record.status === "late" ? "Voluntary participation · late" : "Voluntary participation" : record.status}</Badge></article>)}</div> : <p className="empty-copy">Your completed attendance will appear here after you scan a live usher QR.</p>}
         </section>
         <section className="panel">
           <header className="panel-heading"><div><h2>Upcoming activity</h2><p>Chapel events open to you.</p></div><Link className="text-link" to="/app/events">View schedule</Link></header>
@@ -202,7 +205,7 @@ export function StudentAttendanceHistoryPage() {
   const history = useQuery({ queryKey: ["attendance-history", "me"], queryFn: async () => (await attendanceService.history()).data });
   if (history.isPending) return <LoadingState label="Loading your attendance history" />;
   if (history.isError) return <ErrorState description={history.error.message} onRetry={() => void history.refetch()} />;
-  return <><PageHeader eyebrow="Personal record" title="My attendance" description="Your compulsory attendance and voluntary chapel participation are shown separately." /><section className="panel student-history-panel">{history.data.length ? history.data.map((record) => <article key={`${record.recorded_at}-${record.title}`}><CheckCircle2 /><div><strong>{record.title}</strong><small>{displayDate(record.recorded_at)} · {record.attendance_requirement === "OPTIONAL" ? "Voluntary event" : "Compulsory service"}</small></div><Badge tone="success">{record.attendance_requirement === "OPTIONAL" ? record.status === "late" ? "Voluntary participation · late" : "Voluntary participation" : record.status}</Badge></article>) : <p className="empty-copy">You have no completed attendance records yet.</p>}</section></>;
+  return <><PageHeader eyebrow="Personal record" title="My attendance" description="Your compulsory attendance and voluntary chapel participation are shown separately." /><section className="panel student-history-panel">{history.data.length ? history.data.map((record) => <article key={`${record.recorded_at}-${record.title}`}><CheckCircle2 /><div><strong>{record.title}</strong><small>{displayDate(record.recorded_at)} · {record.attendance_requirement === "OPTIONAL" ? "Voluntary event" : "Compulsory service"}</small></div><Badge tone={record.status.toLowerCase() === "absent" ? "warning" : record.status.toLowerCase() === "excused" ? "neutral" : "success"}>{record.attendance_requirement === "OPTIONAL" ? record.status === "late" ? "Voluntary participation · late" : "Voluntary participation" : record.status}</Badge></article>) : <p className="empty-copy">You have no completed attendance records yet.</p>}</section></>;
 }
 
 export function StudentNotificationsPage() {
