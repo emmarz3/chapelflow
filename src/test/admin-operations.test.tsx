@@ -135,10 +135,12 @@ it("sends the attendance reset when the confirmation button is clicked", async (
   renderPage();
   await user.click(await screen.findByRole("button", { name: "Reset for everyone" }));
   const dialog = await screen.findByRole("dialog");
-  await user.type(
-    within(dialog).getByPlaceholderText("Example: Initial live demonstration before official attendance tracking began."),
-    "Initial live demonstration before official attendance tracking began.",
+  const reasonField = within(dialog).getByPlaceholderText(
+    "Example: Initial live demonstration before official attendance tracking began.",
   );
+  const reason = "Initial live demonstration before official attendance tracking began.";
+  await user.type(reasonField, reason);
+  expect(reasonField).toHaveValue(reason);
 
   const confirm = within(dialog).getByRole("button", { name: "Confirm reset for everyone" });
   expect(confirm).toBeEnabled();
