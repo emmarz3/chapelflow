@@ -3,6 +3,23 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
+
+const authState = vi.hoisted(() => ({
+  user: {
+    id: "super-admin",
+    role: "super_admin",
+    permissions: ["attendance:write"],
+    branchId: "chapel-1",
+    branchName: "Chrisland Chapel",
+  } as { id: string; role: string; permissions: string[]; branchId: string; branchName: string } | null,
+}));
+
+vi.mock("../features/auth-context", () => ({
+  useAuth: () => ({ user: authState.user }),
+  hasPermission: (user: typeof authState.user, permission: string) =>
+    Boolean(user?.permissions.includes(permission)),
+}));
+
 import { AdminOperationsPage } from "../features/admin-operations";
 import { adminAttendanceService, operationsService } from "../services/chapelflow";
 
@@ -23,12 +40,53 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  authState.user = {
+    id: "super-admin",
+    role: "super_admin",
+    permissions: ["attendance:write"],
+    branchId: "chapel-1",
+    branchName: "Chrisland Chapel",
+  };
   vi.mocked(operationsService.list).mockResolvedValue({ data: [{ id: "chapel-1", primary: "Chrisland Chapel" }] } as never);
   vi.mocked(adminAttendanceService.sessions).mockResolvedValue({ data: [] });
   vi.mocked(adminAttendanceService.records).mockResolvedValue({ data: [] });
   vi.mocked(adminAttendanceService.scanAttempts).mockResolvedValue({ data: [] });
   vi.mocked(adminAttendanceService.createSession).mockResolvedValue({ data: {} } as never);
   vi.mocked(adminAttendanceService.setMemberStatsExclusion).mockResolvedValue({ data: {} } as never);
+});
+
+it("allows a Chaplain with attendance permission to manage attendance without exposing Super Admin controls", async () => {
+  const user = userEvent.setup();
+  authState.user = {
+    id: "chaplain-1",
+    role: "chaplain",
+    permissions: ["attendance:write"],
+    branchId: "chapel-1",
+    branchName: "Chrisland Chapel",
+  };
+
+  renderPage();
+
+  await screen.findByRole("option", { name: "Chrisland Chapel" });
+  expect(screen.getByRole("heading", { name: "Start attendance" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Audit trail" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Session security" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Reset for everyone" })).not.toBeInTheDocument();
+
+  await user.type(screen.getByLabelText("Service name"), "Wednesday Midweek Chapel");
+  await user.selectOptions(screen.getByLabelText("Attendance expectation"), "OPTIONAL");
+  const opens = new Date(Date.now() + 60 * 60 * 1000);
+  const closes = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  const localTime = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  fireEvent.change(screen.getByLabelText("Opens"), { target: { value: localTime(opens) } });
+  fireEvent.change(screen.getByLabelText("Closes"), { target: { value: localTime(closes) } });
+  await user.click(screen.getByRole("button", { name: "Start attendance" }));
+
+  await waitFor(() => expect(adminAttendanceService.createSession).toHaveBeenCalledWith(expect.objectContaining({
+    branch: "chapel-1",
+    label: "Wednesday Midweek Chapel",
+    attendance_requirement: "OPTIONAL",
+  }), expect.anything()));
 });
 
 it("starts attendance with the selected chapel and time window", async () => {
