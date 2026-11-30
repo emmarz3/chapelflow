@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarClock,
   History,
+  RotateCcw,
   Pause,
   Play,
   ShieldCheck,
@@ -15,6 +16,7 @@ import {
   Button,
   ErrorState,
   LoadingState,
+  Modal,
   PageHeader,
   useToast,
 } from "../components/ui";
@@ -59,6 +61,8 @@ export function AdminOperationsPage() {
     id: string;
     status: string;
   } | null>(null);
+  const [statsResetTarget, setStatsResetTarget] = useState<AdminAttendanceSession | null>(null);
+  const [statsResetReason, setStatsResetReason] = useState("");
   const client = useQueryClient();
   const sessions = useQuery({
     queryKey: ["admin-attendance", "sessions"],
@@ -114,6 +118,20 @@ export function AdminOperationsPage() {
     onSuccess: () => {
       setCorrection(null);
       refreshAttendance();
+    },
+  });
+  const setMemberStatsExclusion = useMutation({
+    mutationFn: ({ id, excluded, reason }: { id: string; excluded: boolean; reason: string }) =>
+      adminAttendanceService.setMemberStatsExclusion(id, excluded, reason),
+    onSuccess: (_response, variables) => {
+      setStatsResetTarget(null);
+      setStatsResetReason("");
+      refreshAttendance();
+      toast(
+        variables.excluded
+          ? "This service has been removed from every student's attendance totals."
+          : "This service has been restored to attendance totals.",
+      );
     },
   });
   const revoke = useMutation({
@@ -248,11 +266,19 @@ export function AdminOperationsPage() {
                 />
               ) : sessions.data.length ? (
                 <div className="admin-operations__sessions">
-                  {sessions.data.map((session) => (
+                  {sessions.data.map((session) => {
+                    const resetEligible =
+                      session.state === "CLOSED" ||
+                      !session.is_open ||
+                      Boolean(session.window_closes_at && new Date(session.window_closes_at).getTime() <= Date.now());
+                    return (
                     <article key={session.id}>
                       <div>
                         <strong>{session.label || "Chapel service"}</strong>
                         <small>{session.record_count} recorded</small>
+                        {session.exclude_from_member_stats && (
+                          <small>Excluded from student attendance totals</small>
+                        )}
                       </div>
                       <Badge
                         tone={
@@ -312,8 +338,23 @@ export function AdminOperationsPage() {
                           </Button>
                         )}
                       </span>
+                      {resetEligible && (
+                        <Button
+                          variant={session.exclude_from_member_stats ? "secondary" : "danger"}
+                          icon={<RotateCcw />}
+                          disabled={setMemberStatsExclusion.isPending}
+                          onClick={() => {
+                            setStatsResetTarget(session);
+                            setStatsResetReason("");
+                            setMemberStatsExclusion.reset();
+                          }}
+                        >
+                          {session.exclude_from_member_stats ? "Restore totals" : "Reset for everyone"}
+                        </Button>
+                      )}
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <p>No attendance services have been opened.</p>
@@ -432,6 +473,85 @@ export function AdminOperationsPage() {
           </section>
         </>
       )}
+      <Modal
+        open={Boolean(statsResetTarget)}
+        title={statsResetTarget?.exclude_from_member_stats ? "Restore attendance totals?" : "Reset attendance for everyone?"}
+        description={
+          statsResetTarget?.exclude_from_member_stats
+            ? "This will include the service in student attendance rates and missed-service counts again."
+            : "This removes the selected completed service from every student's attendance rate and missed-service count. The original session and all attendance records remain available to administrators."
+        }
+        onClose={() => {
+          if (!setMemberStatsExclusion.isPending) {
+            setStatsResetTarget(null);
+            setStatsResetReason("");
+            setMemberStatsExclusion.reset();
+          }
+        }}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={setMemberStatsExclusion.isPending}
+              onClick={() => {
+                setStatsResetTarget(null);
+                setStatsResetReason("");
+                setMemberStatsExclusion.reset();
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="attendance-stats-reset-form"
+              variant={statsResetTarget?.exclude_from_member_stats ? "primary" : "danger"}
+              loading={setMemberStatsExclusion.isPending}
+              disabled={!statsResetTarget || statsResetReason.trim().length < 8}
+            >
+              {statsResetTarget?.exclude_from_member_stats ? "Restore for everyone" : "Confirm reset for everyone"}
+            </Button>
+          </>
+        }
+      >
+        {statsResetTarget && (
+          <form
+            id="attendance-stats-reset-form"
+            className="form-grid"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!statsResetTarget) return;
+              setMemberStatsExclusion.mutate({
+                id: statsResetTarget.id,
+                excluded: !statsResetTarget.exclude_from_member_stats,
+                reason: statsResetReason.trim(),
+              });
+            }}
+          >
+            <div className="field--full">
+              <strong>{statsResetTarget.label || "Chapel service"}</strong>
+              <small>
+                {statsResetTarget.record_count} attendance records · opened{" "}
+                {new Date(statsResetTarget.opened_at).toLocaleString()}
+              </small>
+            </div>
+            <label className="field field--full">
+              <span>Reason for this change</span>
+              <textarea
+                value={statsResetReason}
+                onChange={(event) => setStatsResetReason(event.target.value)}
+                rows={3}
+                maxLength={500}
+                minLength={8}
+                required
+                placeholder="Example: Initial live demonstration before official attendance tracking began."
+              />
+            </label>
+            {setMemberStatsExclusion.isError && (
+              <p className="form-error" role="alert">{setMemberStatsExclusion.error.message}</p>
+            )}
+          </form>
+        )}
+      </Modal>
       {tab === "audit" && (
         <section className="table-panel">
           <header>

@@ -521,7 +521,7 @@ def get_attendance_counts(
     start_date, end_date = get_date_range_filter(start_date, end_date)
     
     # Scope by session.branch
-    session_qs = get_scoped_queryset(AttendanceSession, user)
+    session_qs = get_scoped_queryset(AttendanceSession, user).filter(exclude_from_member_stats=False)
     session_ids = session_qs.values_list("id", flat=True)
     
     # Get attendance records for scoped sessions
@@ -600,7 +600,7 @@ def get_attendance_trend(
     )
     
     # Scope by session.branch
-    session_qs = get_scoped_queryset(AttendanceSession, user)
+    session_qs = get_scoped_queryset(AttendanceSession, user).filter(exclude_from_member_stats=False)
     session_ids = session_qs.values_list("id", flat=True)
     
     # Get attendance records for scoped sessions
@@ -631,7 +631,7 @@ def get_attendance_by_method(
     start_date, end_date = get_date_range_filter(start_date, end_date)
     
     # Scope by session.branch
-    session_qs = get_scoped_queryset(AttendanceSession, user)
+    session_qs = get_scoped_queryset(AttendanceSession, user).filter(exclude_from_member_stats=False)
     session_ids = session_qs.values_list("id", flat=True)
     
     # Get attendance records for scoped sessions
@@ -668,7 +668,7 @@ def get_attendance_by_status(
     start_date, end_date = get_date_range_filter(start_date, end_date)
     
     # Scope by session.branch
-    session_qs = get_scoped_queryset(AttendanceSession, user)
+    session_qs = get_scoped_queryset(AttendanceSession, user).filter(exclude_from_member_stats=False)
     session_ids = session_qs.values_list("id", flat=True)
     
     # Get attendance records for scoped sessions
@@ -989,7 +989,7 @@ def get_event_attendance_stats(user) -> Dict:
     total_registrations = reg_qs.count()
     
     # Attendance per event via sessions
-    session_qs = get_scoped_queryset(AttendanceSession, user)
+    session_qs = get_scoped_queryset(AttendanceSession, user).filter(exclude_from_member_stats=False)
     sessions_with_attendance = session_qs.filter(
         event_schedule__isnull=False,
         records__isnull=False

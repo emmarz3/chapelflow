@@ -429,7 +429,10 @@ def attendance_analytics(queryset, *, days=90):
     from apps.events.models import EventRegistration, EventRegistrationStatus
 
     since = timezone.now() - timezone.timedelta(days=days)
-    recent = queryset.filter(checked_in_at__gte=since)
+    recent = queryset.filter(
+        checked_in_at__gte=since,
+        session__exclude_from_member_stats=False,
+    )
 
     # Trend: count per calendar day (heatmap-ready: day -> count).
     trend = defaultdict(int)
@@ -445,6 +448,7 @@ def attendance_analytics(queryset, *, days=90):
         status=EventRegistrationStatus.CONFIRMED,
         schedule__occurrence_start__gte=since,
         schedule__attendance_sessions__isnull=False,
+        schedule__attendance_sessions__exclude_from_member_stats=False,
     ).select_related("schedule").distinct()
 
     total_registered = 0
@@ -453,7 +457,7 @@ def attendance_analytics(queryset, *, days=90):
         recent.exclude(member__isnull=True).values_list("member_id", "session_id")
     )
     for reg in registrations:
-        for session in reg.schedule.attendance_sessions.all():
+        for session in reg.schedule.attendance_sessions.filter(exclude_from_member_stats=False):
             total_registered += 1
             if (reg.member_id, session.id) not in checked_in_member_session_pairs:
                 no_shows += 1
@@ -471,7 +475,10 @@ def attendance_analytics(queryset, *, days=90):
 
 def member_attendance_history(queryset, member_id):
     """Spec Phase 8: 'member history' -- every check-in for one member, within the caller's own scope."""
-    records = queryset.filter(member_id=member_id).select_related("session", "session__event_schedule").order_by("-checked_in_at")
+    records = queryset.filter(
+        member_id=member_id,
+        session__exclude_from_member_stats=False,
+    ).select_related("session", "session__event_schedule").order_by("-checked_in_at")
     return [
         {
             "id": str(r.id), "session_id": str(r.session_id), "method": r.method,
@@ -610,7 +617,8 @@ def detect_repeated_absence(member, threshold_weeks=3):
     # Check if member has ANY attendance in the threshold period
     recent_attendance = AttendanceRecord.objects.filter(
         member=member,
-        checked_in_at__gte=cutoff
+        checked_in_at__gte=cutoff,
+        session__exclude_from_member_stats=False,
     ).exists()
     
     return not recent_attendance

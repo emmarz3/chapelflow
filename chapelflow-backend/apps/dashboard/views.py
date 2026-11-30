@@ -263,7 +263,7 @@ class MemberDashboardView(APIView):
             "upcoming_registrations": member.event_registrations.filter(
                 schedule__occurrence_start__gte=timezone.now()
             ).count(),
-            "recent_attendance_count": member.attendance_records.count(),
+            "recent_attendance_count": member.attendance_records.filter(session__exclude_from_member_stats=False).count(),
         }
         
         # Validate with serializer
@@ -483,8 +483,14 @@ class RoleOperationsDashboardView(APIView):
         member_qs = Member.objects.filter(branch_id__in=branch_ids)
         if is_group_leader:
             member_qs = member_qs.filter(group_memberships__group_id__in=group_ids, group_memberships__is_active=True).distinct()
-        session_qs = AttendanceSession.objects.filter(branch_id__in=branch_ids)
-        record_qs = AttendanceRecord.objects.filter(session__branch_id__in=branch_ids)
+        session_qs = AttendanceSession.objects.filter(
+            branch_id__in=branch_ids,
+            exclude_from_member_stats=False,
+        )
+        record_qs = AttendanceRecord.objects.filter(
+            session__branch_id__in=branch_ids,
+            session__exclude_from_member_stats=False,
+        )
         if is_group_leader:
             # Attendance stays chapel-controlled. Leaders see only aggregate
             # branch activity, not individual attendance records.
