@@ -64,3 +64,4 @@ def test_member_engagement_services_and_rate_ignore_optional_events(
     assert metrics.services_attended_90d == 1
     assert float(metrics.attendance_rate_30d) == 50.0
     assert metrics.last_service_date == (now - timedelta(hours=1, minutes=50)).date()
+    assert metrics.days_since_last_activity == 0
