@@ -91,6 +91,18 @@ class AttendanceSession(models.Model):
     state = models.CharField(max_length=12, choices=AttendanceSessionState.choices, default=AttendanceSessionState.OPEN)
     window_opens_at = models.DateTimeField(null=True, blank=True)
     window_closes_at = models.DateTimeField(null=True, blank=True)
+    # A demonstration or otherwise invalid session can be retained for audit
+    # while being removed from every member-facing attendance calculation.
+    exclude_from_member_stats = models.BooleanField(default=False, db_index=True)
+    member_stats_excluded_at = models.DateTimeField(null=True, blank=True)
+    member_stats_excluded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="attendance_session_stats_exclusions",
+    )
+    member_stats_exclusion_reason = models.CharField(max_length=500, blank=True)
 
     class Meta:
         db_table = "attendance_session"
