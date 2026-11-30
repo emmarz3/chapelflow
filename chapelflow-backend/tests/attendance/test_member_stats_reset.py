@@ -42,6 +42,14 @@ def test_super_admin_can_exclude_and_restore_a_session_for_all_members(
     assert session.member_stats_exclusion_reason
     assert AttendanceRecord.objects.filter(pk=record.pk).exists()
 
+    report_month = timezone.localtime(now).strftime("%Y-%m")
+    report_response = api_client.get(
+        "/api/v1/attendance/sessions/monthly-report/",
+        {"month": report_month, "branch": str(branch_a.id)},
+    )
+    assert report_response.status_code == 200, report_response.data
+    assert report_response.data["data"]["services"] == []
+
     api_client.force_authenticate(user=member_in_branch_a.user)
     pass_response = api_client.get("/api/v1/attendance/pass/")
     assert pass_response.status_code == 200, pass_response.data
