@@ -834,7 +834,7 @@ export async function djangoRequest(
       venue: body.venue,
       window_opens_at: opensAt.toISOString(),
       window_closes_at: closesAt.toISOString(),
-    attendance_requirement: body.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
+      attendance_requirement: body.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
     }));
   }
   const attendanceSessionDetail = route.match(/^\/attendance\/sessions\/([^/]+)$/);
