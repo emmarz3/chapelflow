@@ -643,7 +643,7 @@ def detect_repeated_absence(member, threshold_weeks=3):
         attendance_requirement="REQUIRED",
         exclude_from_member_stats=False,
     ).filter(
-        models.Q(state="CLOSED") | models.Q(window_closes_at__lte=now),
+        models.Q(state="CLOSED") | models.Q(is_open=False) | models.Q(window_closes_at__lte=now),
         opened_at__gte=cutoff,
     )
     if not eligible_required_sessions.exists():
