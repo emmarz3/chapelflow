@@ -57,6 +57,13 @@ class Event(models.Model):
 
     frequency = models.CharField(max_length=10, choices=RecurrenceFrequency.choices, default=RecurrenceFrequency.NONE)
     recurrence_end_date = models.DateField(null=True, blank=True)
+    attendance_requirement = models.CharField(
+        max_length=10,
+        choices=[("REQUIRED", "Compulsory"), ("OPTIONAL", "Voluntary")],
+        default="REQUIRED",
+        db_index=True,
+        help_text="Default expectation copied into newly created attendance sessions. Existing sessions keep their saved value.",
+    )
 
     is_public = models.BooleanField(default=True)
     requires_registration = models.BooleanField(default=False)
