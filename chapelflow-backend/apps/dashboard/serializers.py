@@ -295,6 +295,7 @@ class MemberPersonalDashboardSerializer(serializers.Serializer):
     groups = serializers.ListField(child=serializers.CharField())
     upcoming_registrations = serializers.IntegerField()
     recent_attendance_count = serializers.IntegerField()
+    recent_voluntary_participation_count = serializers.IntegerField(required=False, default=0)
 
 
 class ExecutiveDashboardSerializer(serializers.Serializer):
