@@ -207,6 +207,7 @@ function event(value: Row): EventSummary {
     registered: Number(value.registration_count ?? 0),
     capacity: Number(value.capacity ?? 0),
     visibility: value.is_public ? "public" : "private",
+    attendance_requirement: value.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
   };
 }
 
@@ -540,6 +541,16 @@ export async function djangoRequest(
     return paged(await call(`/events/public/${suffix}`), event);
   if (route === "/events" && method === "GET")
     return paged(await call(`/events/${suffix}`), event);
+  const eventDetail = route.match(/^\\/events\\/([^/]+)$/);
+  if (eventDetail && method === "PATCH") {
+    const response = await call(
+      `/events/${encodeURIComponent(eventDetail[1]! )}/`,
+      json("PATCH", {
+        attendance_requirement: body.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
+      }),
+    );
+    return { data: event(row(response.data)) };
+  }
   if (route === "/events" && method === "POST") {
     const start = new Date(`${str(body.date)}T${str(body.time)}`);
     const end = new Date(`${str(body.date)}T${str(body.endTime)}`);
@@ -556,6 +567,7 @@ export async function djangoRequest(
         is_public: body.visibility !== "private",
         requires_registration: true,
         capacity: body.capacity ? Number(body.capacity) : null,
+        attendance_requirement: body.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
       }),
     );
     return { data: event(row(response.data)) };
