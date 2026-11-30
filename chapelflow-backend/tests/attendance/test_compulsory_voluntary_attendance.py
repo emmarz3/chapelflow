@@ -482,3 +482,47 @@ def test_manual_check_in_records_optional_participation_without_requiring_absenc
     record = AttendanceRecord.objects.get(session=session, member=member_in_branch_a)
     assert record.status == AttendanceStatus.PRESENT
     assert record.session.attendance_requirement == AttendanceRequirement.OPTIONAL
+
+
+@pytest.mark.django_db
+def test_events_report_separates_required_and_optional_check_ins(branch_a):
+    from apps.reports.services import events_report
+
+    event, schedule = _make_event(branch_a, requirement=AttendanceRequirement.OPTIONAL)
+    required = AttendanceSession.objects.create(
+        branch=branch_a,
+        event_schedule=schedule,
+        label="Required occurrence check-in",
+        attendance_requirement=AttendanceRequirement.REQUIRED,
+    )
+    optional = AttendanceSession.objects.create(
+        branch=branch_a,
+        event_schedule=schedule,
+        label="Voluntary occurrence check-in",
+        attendance_requirement=AttendanceRequirement.OPTIONAL,
+    )
+
+    AttendanceRecord.objects.create(
+        session=required,
+        method=AttendanceMethod.MANUAL,
+        status=AttendanceStatus.PRESENT,
+        checked_in_at=timezone.now(),
+    )
+    AttendanceRecord.objects.create(
+        session=optional,
+        method=AttendanceMethod.MANUAL,
+        status=AttendanceStatus.LATE,
+        checked_in_at=timezone.now(),
+    )
+    AttendanceRecord.objects.create(
+        session=optional,
+        method=AttendanceMethod.MANUAL,
+        status=AttendanceStatus.ABSENT,
+        checked_in_at=timezone.now(),
+    )
+
+    result = next(row for row in events_report(branch_a, {}) if row["id"] == event.id)
+
+    assert result["total_attendance"] == 2
+    assert result["compulsory_check_ins"] == 1
+    assert result["voluntary_participation"] == 1
