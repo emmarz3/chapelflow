@@ -210,22 +210,55 @@ def recalculate_engagement_metrics():
         # Get or create metrics record
         metrics, created = EngagementMetrics.objects.get_or_create(member=member)
         
-        # Calculate attendance metrics
-        from apps.attendance.models import AttendanceRecord
-        
-        services_30d = AttendanceRecord.objects.filter(
+        # Official service metrics include only completed REQUIRED
+        # sessions and actual attendance. OPTIONAL activity remains engagement
+        # participation, never compulsory service attendance or an absence.
+        from django.db.models import Q
+        from apps.attendance.models import AttendanceRecord, AttendanceSession
+
+        required_completed_30d = AttendanceSession.objects.filter(
+            branch=member.branch,
+            attendance_requirement="REQUIRED",
+            exclude_from_member_stats=False,
+            opened_at__gte=cutoff_30d,
+        ).filter(
+            Q(state="CLOSED") | Q(window_closes_at__lt=now),
+        )
+        required_completed_90d = AttendanceSession.objects.filter(
+            branch=member.branch,
+            attendance_requirement="REQUIRED",
+            exclude_from_member_stats=False,
+            opened_at__gte=cutoff_90d,
+        ).filter(
+            Q(state="CLOSED") | Q(window_closes_at__lt=now),
+        )
+
+        required_attendance = AttendanceRecord.objects.filter(
             member=member,
-            checked_in_at__gte=cutoff_30d
-        ).count()
-        
-        services_90d = AttendanceRecord.objects.filter(
+            session__attendance_requirement="REQUIRED",
+            session__exclude_from_member_stats=False,
+            status__in=["PRESENT", "LATE"],
+        )
+        services_30d = required_attendance.filter(
+            checked_in_at__gte=cutoff_30d,
+        ).values("session_id").distinct().count()
+        services_90d = required_attendance.filter(
+            checked_in_at__gte=cutoff_90d,
+        ).values("session_id").distinct().count()
+        last_attendance = required_attendance.order_by(
+            "-checked_in_at"
+        ).values_list("checked_in_at", flat=True).first()
+
+        excused_30d = AttendanceRecord.objects.filter(
             member=member,
-            checked_in_at__gte=cutoff_90d
-        ).count()
-        
-        last_attendance = AttendanceRecord.objects.filter(
-            member=member
-        ).order_by('-checked_in_at').values_list('checked_in_at', flat=True).first()
+            session__in=required_completed_30d,
+            status="EXCUSED",
+        ).values("session_id").distinct().count()
+        eligible_30d = max(required_completed_30d.count() - excused_30d, 0)
+        attendance_rate_30d = (
+            round(services_30d * 100 / eligible_30d, 2)
+            if eligible_30d else 0
+        )
         
         # Calculate event participation
         from apps.events.models import EventRegistration
@@ -292,6 +325,7 @@ def recalculate_engagement_metrics():
         metrics.services_attended_30d = services_30d
         metrics.services_attended_90d = services_90d
         metrics.last_service_date = last_attendance.date() if last_attendance else None
+        metrics.attendance_rate_30d = attendance_rate_30d
         metrics.events_attended_30d = events_30d
         metrics.events_attended_90d = events_90d
         metrics.last_event_date = last_event.date() if last_event else None
