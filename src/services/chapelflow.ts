@@ -258,6 +258,7 @@ const demoAttendanceHistory = [
     date: "2026-08-23T09:00:00.000Z",
     recorded_at: "2026-08-23T09:06:00.000Z",
     status: "present",
+    attendance_requirement: "REQUIRED" as const,
   },
 ];
 export type OperationsModule =
