@@ -43,9 +43,29 @@ it("starts attendance with the selected chapel and time window", async () => {
   fireEvent.change(screen.getByLabelText("Closes"), { target: { value: localTime(closes) } });
   await user.click(screen.getByRole("button", { name: "Start attendance" }));
   await waitFor(() => expect(adminAttendanceService.createSession).toHaveBeenCalledWith(expect.objectContaining({
-    branch: "chapel-1", label: "Sunday worship", window_opens_at: expect.any(String), window_closes_at: expect.any(String),
+    branch: "chapel-1", label: "Sunday worship", attendance_requirement: "REQUIRED", window_opens_at: expect.any(String), window_closes_at: expect.any(String),
   }), expect.anything()));
   expect(await screen.findByRole("status")).toHaveTextContent("Attendance scheduled.");
+});
+
+
+it("starts an optional midweek session without using the compulsory default", async () => {
+  const user = userEvent.setup();
+  renderPage();
+  await screen.findByRole("option", { name: "Chrisland Chapel" });
+  await user.type(screen.getByLabelText("Service name"), "Wednesday Midweek Chapel");
+  await user.selectOptions(screen.getByLabelText("Attendance expectation"), "OPTIONAL");
+  const opens = new Date(Date.now() + 60 * 60 * 1000);
+  const closes = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  const localTime = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  fireEvent.change(screen.getByLabelText("Opens"), { target: { value: localTime(opens) } });
+  fireEvent.change(screen.getByLabelText("Closes"), { target: { value: localTime(closes) } });
+  await user.click(screen.getByRole("button", { name: "Start attendance" }));
+  await waitFor(() => expect(adminAttendanceService.createSession).toHaveBeenCalledWith(expect.objectContaining({
+    branch: "chapel-1",
+    label: "Wednesday Midweek Chapel",
+    attendance_requirement: "OPTIONAL",
+  }), expect.anything()));
 });
 
 it("stops a paused session and removes its stop control after refresh", async () => {
