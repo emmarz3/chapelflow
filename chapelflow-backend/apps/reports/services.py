@@ -75,10 +75,30 @@ def events_report(branch, filters):
     
     # Aggregate attendance data
     return qs.values(
-        "id", "name", "event_type", "category__name"
+        "id", "name", "event_type", "category__name", "attendance_requirement"
     ).annotate(
         total_schedules=Count("schedules", distinct=True),
-        total_attendance=Count("schedules__attendance_sessions__records", distinct=True)
+        total_attendance=Count(
+            "schedules__attendance_sessions__records",
+            filter=Q(schedules__attendance_sessions__records__status__in=["PRESENT", "LATE"]),
+            distinct=True,
+        ),
+        compulsory_check_ins=Count(
+            "schedules__attendance_sessions__records",
+            filter=Q(
+                schedules__attendance_sessions__attendance_requirement="REQUIRED",
+                schedules__attendance_sessions__records__status__in=["PRESENT", "LATE"],
+            ),
+            distinct=True,
+        ),
+        voluntary_participation=Count(
+            "schedules__attendance_sessions__records",
+            filter=Q(
+                schedules__attendance_sessions__attendance_requirement="OPTIONAL",
+                schedules__attendance_sessions__records__status__in=["PRESENT", "LATE"],
+            ),
+            distinct=True,
+        ),
     )
 
 
