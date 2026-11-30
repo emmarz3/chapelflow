@@ -380,9 +380,16 @@ export function LiveMembersPage() {
         <section className="attendance-monthly-tools" aria-label="Monthly attendance report">
           <div className="attendance-monthly-tools__intro">
             <img src={BRAND_ASSETS.institutionLogo} alt="Chrisland University Chapel logo" />
-            <div><p className="eyebrow">Chrisland University Chapel</p><h2>Monthly attendance</h2><p>Attendance by service and students who missed a Sunday service.</p></div>
+            <div><p className="eyebrow">Chrisland University Chapel</p><h2>Monthly attendance</h2><p>Official compulsory attendance and voluntary chapel participation, reported separately.</p></div>
           </div>
           <label className="field"><span>Report month</span><input type="month" value={reportMonth} onChange={(event) => { if (event.target.value) setReportMonth(event.target.value); }} /></label>
+          {monthlyReport.data && (
+            <div className="metric-grid attendance-monthly-metrics">
+              <article className="metric-card"><small>Compulsory sessions</small><strong>{monthlyReport.data.compulsory_session_count}</strong><p>Official attendance denominator</p></article>
+              <article className="metric-card"><small>Voluntary events</small><strong>{monthlyReport.data.voluntary_session_count}</strong><p>Participation opportunities</p></article>
+              <article className="metric-card"><small>Voluntary check-ins</small><strong>{monthlyReport.data.voluntary_check_ins}</strong><p>Actual optional participation records</p></article>
+            </div>
+          )}
           <div className="attendance-monthly-tools__actions">
             <span>{monthlyReport.data?.services.length ?? 0} completed services · {monthlyReport.data?.sunday_absentees.length ?? 0} students missed a Sunday service</span>
             <Button
@@ -425,7 +432,7 @@ export function LiveMembersPage() {
           </div>
           {!!monthlyReport.data?.sunday_absentees.length && (
             <div className="attendance-absence-list">
-              <h3>Students who missed a Sunday service</h3>
+              <h3>Students who missed a compulsory Sunday service</h3>
               <div className="attendance-absence-list__scroll">
                 <table>
                   <thead><tr><th>Student</th><th>Level</th><th>Missed service dates</th><th>Monthly attendance</th></tr></thead>
@@ -435,6 +442,24 @@ export function LiveMembersPage() {
                       <td>{academicLevelLabel(student.level)}</td>
                       <td>{student.missed_sunday_services.map((date) => new Date(`${date}T12:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" })).join(", ")}</td>
                       <td>{student.attendance_percentage == null ? "Not available" : `${student.attendance_percentage}%`}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </div>
+          )}
+          {!!monthlyReport.data?.voluntary_events.length && (
+            <div className="attendance-absence-list">
+              <h3>Voluntary participation by event</h3>
+              <p>Attendance is counted as engagement only. Students who did not attend optional events are not listed as absentees.</p>
+              <div className="attendance-absence-list__scroll">
+                <table>
+                  <thead><tr><th>Event</th><th>Date</th><th>Check-ins</th></tr></thead>
+                  <tbody>{monthlyReport.data.voluntary_events.map((event) => (
+                    <tr key={event.id}>
+                      <td><strong>{event.title}</strong></td>
+                      <td>{new Date(`${event.date}T12:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" })}</td>
+                      <td>{event.check_ins}</td>
                     </tr>
                   ))}</tbody>
                 </table>
@@ -653,10 +678,20 @@ export function LiveMembersPage() {
         {chapelLeadership && reportStudent && (
           <section className="member-service-attendance">
             <h3>Attendance by service · {reportMonth}</h3>
+            <div className="detail-grid">
+              <div><small>Compulsory attendance</small><strong>{reportStudent.attended_services} of {reportStudent.total_services} · {reportStudent.attendance_percentage == null ? "—" : `${reportStudent.attendance_percentage}%`}</strong></div>
+              <div><small>Voluntary participation</small><strong>{reportStudent.voluntary_sessions_attended} events attended</strong></div>
+              <div><small>Total chapel participation</small><strong>{reportStudent.total_recorded_participation} sessions</strong></div>
+            </div>
             {!monthlyReport.data?.services.length ? <p>No completed services were recorded this month.</p> : monthlyReport.data.services.map((service) => {
               const serviceStatus = reportStudent.service_attendance[service.id];
+              const optional = service.attendance_requirement === "OPTIONAL";
               const attended = serviceStatus === "PRESENT" || serviceStatus === "LATE";
-              return <div key={service.id}><span>{new Date(`${service.date}T12:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" })} · {service.title}{service.is_sunday ? " (Sunday)" : ""}</span><Badge tone={attended ? "success" : serviceStatus === "EXCUSED" ? "neutral" : "warning"}>{serviceStatus ? serviceStatus.toLowerCase() : "absent"}</Badge></div>;
+              const label = optional
+                ? attended ? (serviceStatus === "LATE" ? "Voluntary participation · late" : "Voluntary participation") : "Not attended — optional"
+                : serviceStatus ? serviceStatus.toLowerCase() : "absent";
+              const tone = attended ? "success" : serviceStatus === "EXCUSED" ? "neutral" : optional ? "neutral" : "warning";
+              return <div key={service.id}><span>{new Date(`${service.date}T12:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" })} · {service.title}{service.is_sunday ? " (Sunday)" : ""}<small>{optional ? "Voluntary" : "Compulsory"}</small></span><Badge tone={tone}>{label}</Badge></div>;
             })}
           </section>
         )}
