@@ -435,6 +435,7 @@ def attendance_analytics(queryset, *, days=90):
     recent = queryset.filter(
         checked_in_at__gte=since,
         session__exclude_from_member_stats=False,
+        status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
     )
 
     # Trend: count per calendar day (heatmap-ready: day -> count).
