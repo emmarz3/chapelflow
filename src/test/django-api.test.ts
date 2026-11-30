@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../lib/backend", () => ({ isDjangoBackend: true }));
 import { apiRequest } from "../lib/api";
-import { adminAccountService, attendanceService, communityAdminService, communityService, studentContentService } from "../services/chapelflow";
+import { adminAccountService, adminAttendanceService, attendanceService, communityAdminService, communityService, studentContentService } from "../services/chapelflow";
 
 const response = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
@@ -147,6 +147,24 @@ describe("Django API integration", () => {
     ]);
     expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual(payload);
     expect(fetch.mock.calls[1]![1].method).toBe("POST");
+  });
+
+  it("sends the member-wide attendance reset to the protected Django action", async () => {
+    const fetch = vi.fn().mockResolvedValue(response({ data: { id: "session-1", exclude_from_member_stats: true } }));
+    vi.stubGlobal("fetch", fetch);
+
+    await adminAttendanceService.setMemberStatsExclusion(
+      "session-1",
+      true,
+      "Initial live demonstration before official attendance tracking began.",
+    );
+
+    expect(fetch.mock.calls[0]?.[0]).toBe("/api/v1/attendance/sessions/session-1/member-stats-exclusion/");
+    expect(fetch.mock.calls[0]?.[1].method).toBe("POST");
+    expect(JSON.parse(fetch.mock.calls[0]?.[1].body)).toEqual({
+      excluded: true,
+      reason: "Initial live demonstration before official attendance tracking began.",
+    });
   });
 
   it("surfaces a Django field validation message instead of a generic error", async () => {

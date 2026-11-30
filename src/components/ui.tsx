@@ -272,6 +272,12 @@ export function Modal({
   className?: string;
 }) {
   const dialogRef = useRef<HTMLElement>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
@@ -285,7 +291,7 @@ export function Modal({
     focusable()[0]?.focus();
     const handler = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== "Tab") return;
@@ -306,7 +312,7 @@ export function Modal({
       document.removeEventListener("keydown", handler);
       previouslyFocused?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
   return (
     <AnimatePresence>
       {open && (
