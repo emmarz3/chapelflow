@@ -444,6 +444,8 @@ def attendance_analytics(queryset, *, days=90):
         trend[checked_in_at.date().isoformat()] += 1
 
     member_ids_present = set(recent.exclude(member__isnull=True).values_list("member_id", flat=True))
+    required_recent = recent.filter(session__attendance_requirement="REQUIRED")
+    voluntary_recent = recent.filter(session__attendance_requirement="OPTIONAL")
 
     # No-show rate is a compliance measure, so only REQUIRED sessions
     # participate. Voluntary registrations must never be reported as missed.
@@ -474,6 +476,10 @@ def attendance_analytics(queryset, *, days=90):
         "window_days": days,
         "total_check_ins": recent.count(),
         "unique_members_present": len(member_ids_present),
+        "required_check_ins": required_recent.count(),
+        "voluntary_check_ins": voluntary_recent.count(),
+        "unique_required_members": required_recent.exclude(member__isnull=True).values("member_id").distinct().count(),
+        "unique_voluntary_members": voluntary_recent.exclude(member__isnull=True).values("member_id").distinct().count(),
         "daily_trend": dict(sorted(trend.items())),
         "no_show_rate": round(no_shows / total_registered * 100, 1) if total_registered else 0.0,
         "registrations_considered": total_registered,
