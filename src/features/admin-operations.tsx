@@ -9,8 +9,9 @@ import {
   UserRound,
   XCircle,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { useState, type FormEvent } from "react";
+import { hasPermission, useAuth } from "./auth-context";
 import {
   Badge,
   Button,
@@ -43,6 +44,9 @@ function sessionStatus(session: AdminAttendanceSession) {
 }
 
 export function AdminOperationsPage() {
+  const { user } = useAuth();
+  const canManageAttendance = hasPermission(user, "attendance:write");
+  const isSuperAdmin = user?.role === "super_admin";
   const [tab, setTab] = useState<Tab>("attendance");
   const [auditExporting, setAuditExporting] = useState(false);
   const toast = useToast();
@@ -82,12 +86,12 @@ export function AdminOperationsPage() {
   const audit = useQuery({
     queryKey: ["admin-audit"],
     queryFn: async () => (await securityService.auditLogs()).data,
-    enabled: tab === "audit",
+    enabled: isSuperAdmin && tab === "audit",
   });
   const activeSessions = useQuery({
     queryKey: ["admin-security-sessions"],
     queryFn: async () => (await securityService.sessions()).data,
-    enabled: tab === "security",
+    enabled: isSuperAdmin && tab === "security",
   });
   const refreshAttendance = () =>
     void client.invalidateQueries({ queryKey: ["admin-attendance"] });
@@ -181,18 +185,23 @@ export function AdminOperationsPage() {
       reason,
     });
   }
+  if (!canManageAttendance) return <Navigate to="/access-denied" replace />;
+
   return (
     <div className="motion-feature admin-operations">
       <PageHeader
-        eyebrow="Super administration"
+        eyebrow={isSuperAdmin ? "Super administration" : "Chapel administration"}
         title="Service control room"
-        description="Open services, review attendance outcomes, and manage ChapelFlow security from one place."
+        description={isSuperAdmin
+          ? "Open chapel attendance, review outcomes, and manage ChapelFlow security."
+          : "Open compulsory or voluntary chapel attendance and review check-in outcomes."}
         actions={
           <Link className="button button--secondary" to="/app/members">
             <UserRound /> Registered students
           </Link>
         }
       />
+      {isSuperAdmin && (
       <nav
         className="admin-operations__tabs"
         aria-label="Control room sections"
@@ -215,7 +224,8 @@ export function AdminOperationsPage() {
           </button>
         ))}
       </nav>
-      {tab === "attendance" && (
+      )}
+      {tab === "attendance" && canManageAttendance && (
         <>
           <section className="admin-operations__grid">
             <form className="panel" onSubmit={createSession}>
@@ -358,7 +368,7 @@ export function AdminOperationsPage() {
                           </Button>
                         )}
                       </span>
-                      {resetEligible && (
+                      {isSuperAdmin && resetEligible && (
                         <Button
                           variant={session.exclude_from_member_stats ? "secondary" : "danger"}
                           icon={<RotateCcw />}
@@ -572,7 +582,7 @@ export function AdminOperationsPage() {
           </form>
         )}
       </Modal>
-      {tab === "audit" && (
+      {isSuperAdmin && tab === "audit" && (
         <section className="table-panel">
           <header>
             <div className="panel-heading">
@@ -625,7 +635,7 @@ export function AdminOperationsPage() {
           )}
         </section>
       )}
-      {tab === "security" && (
+      {isSuperAdmin && tab === "security" && (
         <section className="table-panel">
           <header>
             <div className="panel-heading">
