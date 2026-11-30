@@ -612,6 +612,7 @@ describe("Django API integration", () => {
       venue: "Marquee",
       window_opens_at: expectedOpen,
       window_closes_at: expectedClose,
+      attendance_requirement: "REQUIRED",
     });
     expect(fetch.mock.calls[1]?.[0]).toBe("/api/v1/attendance/records/record-1/correct/");
     expect(fetch.mock.calls[1]?.[1]).toMatchObject({ method: "POST", body: JSON.stringify({ status: "LATE", reason: "Verified against the usher register." }) });
