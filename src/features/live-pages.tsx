@@ -454,12 +454,39 @@ export function LiveMembersPage() {
               <p>Attendance is counted as engagement only. Students who did not attend optional events are not listed as absentees.</p>
               <div className="attendance-absence-list__scroll">
                 <table>
-                  <thead><tr><th>Event</th><th>Date</th><th>Check-ins</th></tr></thead>
+                  <thead><tr><th>Event</th><th>Date</th><th>Check-ins</th><th>Student attendees</th></tr></thead>
                   <tbody>{monthlyReport.data.voluntary_events.map((event) => (
                     <tr key={event.id}>
                       <td><strong>{event.title}</strong></td>
                       <td>{new Date(`${event.date}T12:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" })}</td>
                       <td>{event.check_ins}</td>
+                      <td>
+                        <details>
+                          <summary>View {event.attendees.length} students</summary>
+                          {event.attendees.length ? (
+                            <ul>{event.attendees.map((attendee) => (
+                              <li key={attendee.id}>{attendee.name}{attendee.identifier ? ` · ${attendee.identifier}` : ""} — {attendee.status.toLowerCase()}</li>
+                            ))}</ul>
+                          ) : <span>No student check-ins recorded.</span>}
+                        </details>
+                      </td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </div>
+          )}
+          {!!monthlyReport.data?.voluntary_participation_trend.length && (
+            <div className="attendance-absence-list">
+              <h3>Voluntary participation over time</h3>
+              <p>Daily check-ins across optional chapel activities in the selected month.</p>
+              <div className="attendance-absence-list__scroll">
+                <table>
+                  <thead><tr><th>Date</th><th>Voluntary check-ins</th></tr></thead>
+                  <tbody>{monthlyReport.data.voluntary_participation_trend.map((day) => (
+                    <tr key={day.date}>
+                      <td>{new Date(`${day.date}T12:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" })}</td>
+                      <td>{day.check_ins}</td>
                     </tr>
                   ))}</tbody>
                 </table>
