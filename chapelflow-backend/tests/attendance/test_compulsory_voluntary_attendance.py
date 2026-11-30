@@ -192,6 +192,10 @@ def test_monthly_report_separates_required_compliance_from_optional_participatio
     assert report["compulsory_session_count"] == 2
     assert report["voluntary_session_count"] == 1
     assert report["voluntary_check_ins"] == 1
+    voluntary_event = next(item for item in report["voluntary_events"] if item["id"] == str(optional_sunday.id))
+    assert voluntary_event["check_ins"] == 1
+    assert voluntary_event["attendees"][0]["id"] == str(member_in_branch_a.id)
+    assert report["voluntary_participation_trend"] == [{"date": sunday_dates[0].isoformat(), "check_ins": 1}]
     assert student["missed_sunday_services"] == []
     assert report["sunday_absentees"] == []
     assert next(item for item in report["services"] if item["id"] == str(optional_sunday.id))["attendance_requirement"] == "OPTIONAL"
