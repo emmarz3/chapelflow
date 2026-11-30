@@ -2,6 +2,8 @@ import uuid
 
 from django.db import models
 
+from common.constants.attendance import AttendanceRequirement
+
 
 class RecurrenceFrequency(models.TextChoices):
     NONE = "NONE", "Does not repeat"
@@ -59,7 +61,7 @@ class Event(models.Model):
     recurrence_end_date = models.DateField(null=True, blank=True)
     attendance_requirement = models.CharField(
         max_length=10,
-        choices=[("REQUIRED", "Compulsory"), ("OPTIONAL", "Voluntary")],
+        choices=AttendanceRequirement.choices,
         default="REQUIRED",
         db_index=True,
         help_text="Default expectation copied into newly created attendance sessions. Existing sessions keep their saved value.",
