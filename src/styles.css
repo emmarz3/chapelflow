@@ -5966,3 +5966,90 @@ button {
   .cuc-home__profile-portrait p { font-size: 15px; padding: 18px; }
   .cuc-home__profile-copy { padding: 26px 22px 32px; }
 }
+
+/* Compulsory vs voluntary attendance */
+.event-card__badges,
+.student-attendance-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.attendance-monthly-metrics {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+
+.member-service-attendance > .detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+  padding: 12px 0 16px;
+}
+
+.member-service-attendance .detail-grid > div {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-subtle);
+}
+
+.member-service-attendance .detail-grid small {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.member-service-attendance .detail-grid strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.member-service-attendance > div:not(.detail-grid) > span small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 10px;
+  margin-top: 3px;
+}
+
+.attendance-absence-list details {
+  min-width: 180px;
+}
+
+.attendance-absence-list summary {
+  cursor: pointer;
+  color: var(--purple-700);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.attendance-absence-list details ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.attendance-absence-list details li {
+  margin: 4px 0;
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .attendance-monthly-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .member-service-attendance > .detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .event-card__badges,
+  .student-attendance-card__badges {
+    gap: 5px;
+  }
+}
+
