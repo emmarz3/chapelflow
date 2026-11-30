@@ -222,7 +222,7 @@ def recalculate_engagement_metrics():
             exclude_from_member_stats=False,
             opened_at__gte=cutoff_30d,
         ).filter(
-            Q(state="CLOSED") | Q(window_closes_at__lt=now),
+            Q(state="CLOSED") | Q(is_open=False) | Q(window_closes_at__lt=now),
         )
         required_completed_90d = AttendanceSession.objects.filter(
             branch=member.branch,
