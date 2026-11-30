@@ -23,7 +23,11 @@ def attendance_report(branch, filters):
         qs = qs.filter(checked_in_at__lte=filters["date_to"])
     if filters.get("event_id"):
         qs = qs.filter(session__event_schedule__event_id=filters["event_id"])
-    return qs.values("session__id", "method").annotate(count=Count("id"))
+    if filters.get("attendance_requirement") in {"REQUIRED", "OPTIONAL"}:
+        qs = qs.filter(session__attendance_requirement=filters["attendance_requirement"])
+    return qs.values(
+        "session__id", "session__label", "session__attendance_requirement", "method", "status",
+    ).annotate(count=Count("id"))
 
 
 def giving_report(branch, filters):
