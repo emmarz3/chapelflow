@@ -170,6 +170,16 @@ export function AdminOperationsPage() {
     const form = new FormData(event.currentTarget);
     correct.mutate({ ...correction, reason: String(form.get("reason")) });
   }
+  function submitMemberStatsExclusion() {
+    if (!statsResetTarget) return;
+    const reason = statsResetReason.trim();
+    if (reason.length < 8 || reason.length > 500) return;
+    setMemberStatsExclusion.mutate({
+      id: statsResetTarget.id,
+      excluded: !statsResetTarget.exclude_from_member_stats,
+      reason,
+    });
+  }
   return (
     <div className="motion-feature admin-operations">
       <PageHeader
@@ -502,11 +512,11 @@ export function AdminOperationsPage() {
               Cancel
             </Button>
             <Button
-              type="submit"
-              form="attendance-stats-reset-form"
+              type="button"
               variant={statsResetTarget?.exclude_from_member_stats ? "primary" : "danger"}
               loading={setMemberStatsExclusion.isPending}
-              disabled={!statsResetTarget || statsResetReason.trim().length < 8}
+              disabled={!statsResetTarget || statsResetReason.trim().length < 8 || statsResetReason.trim().length > 500}
+              onClick={submitMemberStatsExclusion}
             >
               {statsResetTarget?.exclude_from_member_stats ? "Restore for everyone" : "Confirm reset for everyone"}
             </Button>
@@ -519,12 +529,7 @@ export function AdminOperationsPage() {
             className="form-grid"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!statsResetTarget) return;
-              setMemberStatsExclusion.mutate({
-                id: statsResetTarget.id,
-                excluded: !statsResetTarget.exclude_from_member_stats,
-                reason: statsResetReason.trim(),
-              });
+              submitMemberStatsExclusion();
             }}
           >
             <div className="field--full">
@@ -545,6 +550,11 @@ export function AdminOperationsPage() {
                 required
                 placeholder="Example: Initial live demonstration before official attendance tracking began."
               />
+              <small>
+                {statsResetReason.trim().length < 8
+                  ? "Enter at least 8 characters to enable confirmation."
+                  : `${statsResetReason.trim().length}/500 characters.`}
+              </small>
             </label>
             {setMemberStatsExclusion.isError && (
               <p className="form-error" role="alert">{setMemberStatsExclusion.error.message}</p>
