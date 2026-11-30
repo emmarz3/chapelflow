@@ -272,17 +272,17 @@ def recalculate_engagement_metrics():
         
         events_30d = EventRegistration.objects.filter(
             member=member,
-            created_at__gte=cutoff_30d
+            registered_at__gte=cutoff_30d
         ).count()
         
         events_90d = EventRegistration.objects.filter(
             member=member,
-            created_at__gte=cutoff_90d
+            registered_at__gte=cutoff_90d
         ).count()
         
         last_event = EventRegistration.objects.filter(
             member=member
-        ).order_by('-created_at').values_list('created_at', flat=True).first()
+        ).order_by('-registered_at').values_list('registered_at', flat=True).first()
         
         # Calculate volunteering
         from apps.volunteers.models import VolunteerAssignment, AssignmentStatus
