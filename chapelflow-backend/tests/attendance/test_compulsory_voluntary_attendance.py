@@ -347,3 +347,46 @@ def test_optional_only_activity_does_not_trigger_repeated_absence_follow_up(
     )
 
     assert detect_repeated_absence(member_in_branch_a, threshold_weeks=3) is False
+
+
+@pytest.mark.django_db
+def test_event_api_updates_default_without_reclassifying_existing_session(api_client, make_user, branch_a):
+    from apps.attendance.services import get_or_open_session
+    from apps.events.models import Event, EventSchedule
+
+    admin = make_user(
+        email="event-requirement-admin@test.com",
+        role=Roles.CHAPEL_ADMIN,
+        branch=branch_a,
+    )
+    api_client.force_authenticate(user=admin)
+    starts = timezone.now() + timedelta(days=4)
+    response = api_client.post(
+        "/api/v1/events/",
+        {
+            "branch": str(branch_a.id),
+            "title": "Wednesday Midweek Chapel",
+            "start_time": starts.isoformat(),
+            "end_time": (starts + timedelta(hours=1)).isoformat(),
+            "attendance_requirement": "OPTIONAL",
+            "requires_registration": True,
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.data
+    event_id = response.data["data"]["id"]
+    event = Event.objects.get(id=event_id)
+    schedule = EventSchedule.objects.get(event=event)
+    session = get_or_open_session(branch_a, event_schedule=schedule)
+    assert session.attendance_requirement == AttendanceRequirement.OPTIONAL
+
+    updated = api_client.patch(
+        f"/api/v1/events/{event_id}/",
+        {"attendance_requirement": "REQUIRED"},
+        format="json",
+    )
+    assert updated.status_code == 200, updated.data
+    event.refresh_from_db()
+    session.refresh_from_db()
+    assert event.attendance_requirement == AttendanceRequirement.REQUIRED
+    assert session.attendance_requirement == AttendanceRequirement.OPTIONAL
