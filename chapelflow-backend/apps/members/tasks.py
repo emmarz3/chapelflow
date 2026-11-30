@@ -250,6 +250,11 @@ def recalculate_engagement_metrics():
         last_attendance = required_attendance.order_by(
             "-checked_in_at"
         ).values_list("checked_in_at", flat=True).first()
+        last_chapel_participation = AttendanceRecord.objects.filter(
+            member=member,
+            session__exclude_from_member_stats=False,
+            status__in=["PRESENT", "LATE"],
+        ).order_by("-checked_in_at").values_list("checked_in_at", flat=True).first()
 
         excused_30d = AttendanceRecord.objects.filter(
             member=member,
@@ -341,7 +346,7 @@ def recalculate_engagement_metrics():
         
         # Calculate days since last activity
         last_dates = [
-            metrics.last_service_date,
+            last_chapel_participation.date() if last_chapel_participation else None,
             metrics.last_event_date,
             metrics.last_volunteer_date,
             metrics.last_giving_date,
