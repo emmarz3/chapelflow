@@ -843,6 +843,7 @@ class MemberAttendancePassView(APIView):
                 "state": session_state,
                 "opens_at": session.window_opens_at or session.opened_at,
                 "closes_at": session.window_closes_at,
+                "attendance_requirement": session.attendance_requirement,
             },
             # A student's identity QR is deliberately not returned here. It
             # lives behind a separate self-only endpoint and is never accepted
