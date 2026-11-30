@@ -266,11 +266,19 @@ export function AdminOperationsPage() {
                 />
               ) : sessions.data.length ? (
                 <div className="admin-operations__sessions">
-                  {sessions.data.map((session) => (
+                  {sessions.data.map((session) => {
+                    const resetEligible =
+                      session.state === "CLOSED" ||
+                      !session.is_open ||
+                      Boolean(session.window_closes_at && new Date(session.window_closes_at).getTime() <= Date.now());
+                    return (
                     <article key={session.id}>
                       <div>
                         <strong>{session.label || "Chapel service"}</strong>
                         <small>{session.record_count} recorded</small>
+                        {session.exclude_from_member_stats && (
+                          <small>Excluded from student attendance totals</small>
+                        )}
                       </div>
                       <Badge
                         tone={
@@ -330,8 +338,23 @@ export function AdminOperationsPage() {
                           </Button>
                         )}
                       </span>
+                      {resetEligible && (
+                        <Button
+                          variant={session.exclude_from_member_stats ? "secondary" : "danger"}
+                          icon={<RotateCcw />}
+                          disabled={setMemberStatsExclusion.isPending}
+                          onClick={() => {
+                            setStatsResetTarget(session);
+                            setStatsResetReason("");
+                            setMemberStatsExclusion.reset();
+                          }}
+                        >
+                          {session.exclude_from_member_stats ? "Restore totals" : "Reset for everyone"}
+                        </Button>
+                      )}
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <p>No attendance services have been opened.</p>
