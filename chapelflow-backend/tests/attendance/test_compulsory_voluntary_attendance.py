@@ -137,8 +137,6 @@ def test_required_event_still_generates_absence_for_confirmed_no_show(branch_a, 
 def test_monthly_report_separates_required_compliance_from_optional_participation(
     api_client, super_admin, branch_a, member_in_branch_a
 ):
-    from apps.attendance.models import AttendanceSession
-    from apps.organizations.models import Branch
 
     today = timezone.localdate()
     month_start = today.replace(day=1)
@@ -231,3 +229,122 @@ def test_manual_attendance_session_api_defaults_to_required_and_accepts_optional
     assert optional_response.status_code == 201, optional_response.data
     assert required_response.data["data"]["attendance_requirement"] == "REQUIRED"
     assert optional_response.data["data"]["attendance_requirement"] == "OPTIONAL"
+
+
+@pytest.mark.django_db
+def test_event_linked_session_api_inherits_optional_event_default(api_client, make_user, branch_a):
+    from apps.events.models import EventSchedule
+    from apps.attendance.models import AttendanceSession
+
+    admin = make_user(
+        email="event-session-admin@test.com",
+        role=Roles.CHAPEL_ADMIN,
+        branch=branch_a,
+    )
+    _, schedule = _make_event(branch_a, requirement=AttendanceRequirement.OPTIONAL)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        "/api/v1/attendance/sessions/",
+        {
+            "branch": str(branch_a.id),
+            "event_schedule": str(schedule.id),
+            "label": "Voluntary prayer meeting",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201, response.data
+    session = AttendanceSession.objects.get(id=response.data["data"]["id"])
+    assert session.attendance_requirement == AttendanceRequirement.OPTIONAL
+
+
+@pytest.mark.django_db
+def test_optional_event_offline_sync_keeps_registration_attended_and_is_idempotent(
+    branch_a, member_in_branch_a, make_user
+):
+    from uuid import uuid4
+    from apps.attendance.services import generate_absences_for_session, sync_offline_records
+    from apps.events.models import EventRegistration, EventRegistrationStatus
+
+    _, schedule = _make_event(branch_a, requirement=AttendanceRequirement.OPTIONAL)
+    registration = EventRegistration.objects.create(
+        schedule=schedule,
+        member=member_in_branch_a,
+        status=EventRegistrationStatus.CONFIRMED,
+    )
+    session = AttendanceSession.objects.create(
+        branch=branch_a,
+        event_schedule=schedule,
+        attendance_requirement=AttendanceRequirement.OPTIONAL,
+    )
+    submitted_by = make_user(
+        email="offline-usher@test.com",
+        role=Roles.CHAPEL_ADMIN,
+        branch=branch_a,
+    )
+    client_record_id = str(uuid4())
+    payload = {
+        "client_record_id": client_record_id,
+        "member_id": str(member_in_branch_a.id),
+        "session_id": str(session.id),
+        "checked_in_at": timezone.now().isoformat(),
+        "method": AttendanceMethod.SELF_CHECK_IN,
+    }
+
+    first = sync_offline_records(records=[payload], branch=branch_a, submitted_by=submitted_by)
+    second = sync_offline_records(records=[payload], branch=branch_a, submitted_by=submitted_by)
+
+    registration.refresh_from_db()
+    assert first[0]["status"] == "synced"
+    assert second[0]["status"] == "already_synced"
+    assert registration.attended is True
+    assert AttendanceRecord.objects.filter(session=session, member=member_in_branch_a).count() == 1
+    assert generate_absences_for_session(session) == {"absences_created": 0}
+
+
+@pytest.mark.django_db
+def test_optional_session_cannot_be_corrected_to_absent(api_client, make_user, branch_a, member_in_branch_a):
+    admin = make_user(
+        email="attendance-correction-admin@test.com",
+        role=Roles.CHAPEL_ADMIN,
+        branch=branch_a,
+    )
+    session = AttendanceSession.objects.create(
+        branch=branch_a,
+        label="Voluntary worship night",
+        attendance_requirement=AttendanceRequirement.OPTIONAL,
+    )
+    record = AttendanceRecord.objects.create(
+        session=session,
+        member=member_in_branch_a,
+        method=AttendanceMethod.MANUAL,
+        status=AttendanceStatus.PRESENT,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        f"/api/v1/attendance/records/{record.id}/correct/",
+        {"status": "ABSENT", "reason": "No absence for a voluntary event"},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    record.refresh_from_db()
+    assert record.status == AttendanceStatus.PRESENT
+
+
+@pytest.mark.django_db
+def test_optional_only_activity_does_not_trigger_repeated_absence_follow_up(
+    branch_a, member_in_branch_a
+):
+    from apps.attendance.services import detect_repeated_absence
+
+    _closed_session(
+        branch_a,
+        label="Voluntary midweek gathering",
+        requirement=AttendanceRequirement.OPTIONAL,
+        service_date=timezone.localdate(),
+    )
+
+    assert detect_repeated_absence(member_in_branch_a, threshold_weeks=3) is False
