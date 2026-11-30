@@ -391,3 +391,58 @@ def test_event_api_updates_default_without_reclassifying_existing_session(api_cl
     session.refresh_from_db()
     assert event.attendance_requirement == AttendanceRequirement.REQUIRED
     assert session.attendance_requirement == AttendanceRequirement.OPTIONAL
+
+
+@pytest.mark.django_db
+def test_dashboard_compulsory_rate_uses_required_member_session_opportunities_only(
+    make_user, branch_a, member_in_branch_a
+):
+    from apps.dashboard.services import get_attendance_rate
+    from apps.members.models import Member, MembershipStatus
+
+    admin = make_user(
+        email="attendance-rate-admin@test.com",
+        role=Roles.CHAPEL_ADMIN,
+        branch=branch_a,
+    )
+    today = timezone.localdate()
+    required_one = _closed_session(
+        branch_a,
+        label="Required service attended",
+        requirement=AttendanceRequirement.REQUIRED,
+        service_date=today,
+    )
+    required_two = _closed_session(
+        branch_a,
+        label="Required service missed",
+        requirement=AttendanceRequirement.REQUIRED,
+        service_date=today,
+    )
+    optional = _closed_session(
+        branch_a,
+        label="Voluntary midweek gathering",
+        requirement=AttendanceRequirement.OPTIONAL,
+        service_date=today,
+    )
+    AttendanceRecord.objects.create(
+        session=required_one,
+        member=member_in_branch_a,
+        method=AttendanceMethod.MANUAL,
+        status=AttendanceStatus.PRESENT,
+        checked_in_at=required_one.window_opens_at + timedelta(minutes=5),
+    )
+    AttendanceRecord.objects.create(
+        session=optional,
+        member=member_in_branch_a,
+        method=AttendanceMethod.MANUAL,
+        status=AttendanceStatus.PRESENT,
+        checked_in_at=optional.window_opens_at + timedelta(minutes=5),
+    )
+
+    active_members = Member.objects.filter(
+        branch=branch_a,
+        membership_status=MembershipStatus.ACTIVE,
+    ).count()
+    assert active_members > 0
+    expected = round((1 / (active_members * 2)) * 100, 1)
+    assert get_attendance_rate(admin) == expected
