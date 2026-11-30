@@ -178,7 +178,7 @@ class AttendanceSessionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
                 "programme": student.department.name if student.department_id else "",
                 "department": student.department.name if student.department_id else "",
                 "level": student.academic_level or "", "status": student.membership_status,
-                "attendance_percentage": round(required_attended * 100 / denominator) if denominator else None,
+                "attendance_percentage": round(required_attended * 100 / denominator, 1) if denominator else None,
                 "attended_services": required_attended, "total_services": denominator,
                 "voluntary_sessions_attended": voluntary_attended,
                 "total_recorded_participation": required_attended + voluntary_attended,
@@ -855,7 +855,7 @@ class MemberAttendancePassView(APIView):
                 "total_services": total_services,
                 "attended_services": attended_services,
                 "missed_services": missed_services,
-                "percentage": round((attended_services / eligible_services) * 100) if eligible_services else None,
+                "percentage": round((attended_services / eligible_services) * 100, 1) if eligible_services else None,
                 "voluntary_sessions_attended": voluntary_sessions_attended,
                 "total_recorded_participation": attended_services + voluntary_sessions_attended,
             },
@@ -892,6 +892,12 @@ class MemberAttendanceHistoryView(APIView):
         records = AttendanceRecord.objects.filter(
             member=member,
             session__exclude_from_member_stats=False,
+        ).filter(
+            models.Q(session__attendance_requirement=AttendanceRequirement.REQUIRED)
+            | models.Q(
+                session__attendance_requirement=AttendanceRequirement.OPTIONAL,
+                status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
+            )
         ).select_related("session").order_by("-checked_in_at")[:100]
         return success_response([
             {
