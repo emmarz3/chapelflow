@@ -240,9 +240,11 @@ def recalculate_engagement_metrics():
             status__in=["PRESENT", "LATE"],
         )
         services_30d = required_attendance.filter(
+            session__in=required_completed_30d,
             checked_in_at__gte=cutoff_30d,
         ).values("session_id").distinct().count()
         services_90d = required_attendance.filter(
+            session__in=required_completed_90d,
             checked_in_at__gte=cutoff_90d,
         ).values("session_id").distinct().count()
         last_attendance = required_attendance.order_by(
