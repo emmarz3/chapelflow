@@ -136,7 +136,7 @@ it("sends the attendance reset when the confirmation button is clicked", async (
   await user.click(await screen.findByRole("button", { name: "Reset for everyone" }));
   const dialog = await screen.findByRole("dialog");
   await user.type(
-    within(dialog).getByLabelText("Reason for this change"),
+    within(dialog).getByPlaceholderText("Example: Initial live demonstration before official attendance tracking began."),
     "Initial live demonstration before official attendance tracking began.",
   );
 
