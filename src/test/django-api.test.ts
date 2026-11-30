@@ -1030,4 +1030,48 @@ describe("Django API integration", () => {
     expect(mutationInit.credentials).toBe("include");
     expect(new Headers(mutationInit.headers).get("X-ChapelFlow-CSRF")).toBe("csrf-test-token");
   });
+
+  it("sends event attendance expectation on create and update", async () => {
+    const eventPayload = {
+      id: "event-1",
+      title: "Wednesday Midweek Chapel",
+      start_time: "2026-11-25T18:00:00Z",
+      end_time: "2026-11-25T19:00:00Z",
+      is_public: true,
+      attendance_requirement: "OPTIONAL",
+    };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(response({ data: eventPayload }, 201))
+      .mockResolvedValueOnce(response({ data: eventPayload }));
+    vi.stubGlobal("fetch", fetch);
+
+    const created = await apiRequest("/events", {
+      method: "POST",
+      body: JSON.stringify({
+        title: "Wednesday Midweek Chapel",
+        date: "2026-11-25",
+        time: "18:00",
+        endTime: "19:00",
+        venue: "Chapel Auditorium",
+        capacity: 300,
+        visibility: "public",
+        attendance_requirement: "OPTIONAL",
+      }),
+    }) as { data: { attendance_requirement: string } };
+
+    await apiRequest("/events/event-1", {
+      method: "PATCH",
+      body: JSON.stringify({ attendance_requirement: "REQUIRED" }),
+    });
+
+    expect(created.data.attendance_requirement).toBe("OPTIONAL");
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toMatchObject({
+      attendance_requirement: "OPTIONAL",
+    });
+    expect(String(fetch.mock.calls[1]![0])).toContain("/api/v1/events/event-1/");
+    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({
+      attendance_requirement: "REQUIRED",
+    });
+  });
+
 });
