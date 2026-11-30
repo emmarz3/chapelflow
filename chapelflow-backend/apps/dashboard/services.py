@@ -597,8 +597,17 @@ def get_attendance_rate(user) -> Optional[float]:
     ).filter(
         Q(state="CLOSED") | Q(window_closes_at__lt=now),
     )
-    completed_required_count = required_sessions.count()
-    if completed_required_count == 0:
+    member_counts_by_branch = dict(
+        member_qs.values("branch_id").annotate(member_count=Count("id")).values_list("branch_id", "member_count")
+    )
+    session_counts_by_branch = dict(
+        required_sessions.values("branch_id").annotate(session_count=Count("id")).values_list("branch_id", "session_count")
+    )
+    eligible_opportunities = sum(
+        member_counts_by_branch.get(branch_id, 0) * session_count
+        for branch_id, session_count in session_counts_by_branch.items()
+    )
+    if eligible_opportunities == 0:
         return None
 
     records = AttendanceRecord.objects.filter(
@@ -612,7 +621,7 @@ def get_attendance_rate(user) -> Optional[float]:
         status="EXCUSED",
     ).values("member_id", "session_id").distinct().count()
 
-    eligible_opportunities = active_members * completed_required_count - excused_opportunities
+    eligible_opportunities -= excused_opportunities
     if eligible_opportunities <= 0:
         return None
 
