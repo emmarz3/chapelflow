@@ -24,17 +24,32 @@ def flag_members_with_prolonged_absence():
     duplicate cases for the same ongoing absence.
     """
     from django.conf import settings
-    from django.db.models import Max, Q
+    from django.db.models import OuterRef, Q, Subquery
 
+    from apps.attendance.models import AttendanceRecord, AttendanceStatus
     from apps.members.models import Member, MembershipStatus
     from apps.pastoral.models import PastoralCase, PastoralCaseStatus
 
     threshold_days = getattr(settings, "PASTORAL_ABSENCE_THRESHOLD_DAYS", ABSENCE_THRESHOLD_DAYS)
     cutoff = timezone.now() - timezone.timedelta(days=threshold_days)
 
+    # Only completed compulsory check-ins reset the pastoral absence clock.
+    # A recent OPTIONAL activity is engagement, not evidence of required-service
+    # attendance, and therefore cannot hide prolonged compulsory absence.
+    latest_required_attendance = AttendanceRecord.objects.filter(
+        member_id=OuterRef("pk"),
+        session__attendance_requirement="REQUIRED",
+        session__exclude_from_member_stats=False,
+        status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
+    ).order_by("-checked_in_at")
+
     candidates = (
         Member.objects.filter(membership_status=MembershipStatus.ACTIVE)
-        .annotate(last_attended=Max("attendance_records__checked_in_at"))
+        .annotate(
+            last_attended=Subquery(
+                latest_required_attendance.values("checked_in_at")[:1],
+            ),
+        )
         .filter(Q(last_attended__lt=cutoff) | Q(last_attended__isnull=True))
     )
 
@@ -51,7 +66,7 @@ def flag_members_with_prolonged_absence():
             branch=member.branch,
             member=member,
             category=FOLLOW_UP_CATEGORY,
-            summary=f"No attendance recorded since {last_seen} (threshold: {threshold_days} days). "
+            summary=f"No compulsory attendance recorded since {last_seen} (threshold: {threshold_days} days). "
                     f"Auto-flagged for pastoral follow-up.",
         )
         flagged += 1
