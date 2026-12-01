@@ -63,7 +63,11 @@ class TestSelfRegistrationPipeline:
             "academic_level": "100",
         })
         assert response.status_code == 201
-        assert "access" in response.data["data"]
+        assert response.data["data"] == {
+            "verification_required": False,
+            "approval_required": False,
+        }
+        assert "Sign in" in response.data["message"]
 
         from apps.accounts.models import User
         from apps.members.models import Member
@@ -75,6 +79,15 @@ class TestSelfRegistrationPipeline:
         assert member.community == "STUDENT"
         assert member.academic_level == "100"
         assert member.qr_code is not None
+
+        # Registration acknowledges account creation; credentials are issued
+        # only by the explicit sign-in endpoint.
+        login = api_client.post("/api/v1/auth/login/", {
+            "matric_no": "SWE/2025/010",
+            "password": "StrongPass123!",
+        })
+        assert login.status_code == 200
+        assert "access" in login.data["data"]
 
     def test_student_programme_is_saved_as_college_and_department(self, api_client, branch_a):
         from apps.organizations.models import Organization
@@ -176,7 +189,17 @@ class TestSelfRegistrationPipeline:
         assert user.matric_no is None
         assert member.community == community
         assert member.academic_level == ""
-        assert response.data["data"]["user"]["community"] == community
+        assert response.data["data"] == {
+            "verification_required": False,
+            "approval_required": False,
+        }
+
+        login = api_client.post("/api/v1/auth/login/", {
+            "email": email,
+            "password": "StrongPass123!",
+        })
+        assert login.status_code == 200
+        assert "access" in login.data["data"]
 
     def test_register_requires_email_or_matric_no(self, api_client, branch_a):
         response = api_client.post("/api/v1/auth/register/", {
