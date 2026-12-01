@@ -749,3 +749,88 @@ def test_events_report_separates_required_and_optional_check_ins(branch_a):
     assert result["total_attendance"] == 2
     assert result["compulsory_check_ins"] == 1
     assert result["voluntary_participation"] == 1
+
+
+
+@pytest.mark.django_db
+def test_member_history_shows_optional_nonattendance_without_creating_absence(
+    api_client, member_in_branch_a
+):
+    student = member_in_branch_a.user
+    now = timezone.now()
+
+    missed_optional = AttendanceSession.objects.create(
+        branch=member_in_branch_a.branch,
+        label="Voluntary Wednesday chapel",
+        attendance_requirement=AttendanceRequirement.OPTIONAL,
+        is_open=False,
+        state=AttendanceSessionState.CLOSED,
+        closed_at=now,
+    )
+    legacy_optional_absence = AttendanceSession.objects.create(
+        branch=member_in_branch_a.branch,
+        label="Older voluntary gathering",
+        attendance_requirement=AttendanceRequirement.OPTIONAL,
+        is_open=False,
+        state=AttendanceSessionState.CLOSED,
+        closed_at=now - timedelta(days=1),
+    )
+    attended_optional = AttendanceSession.objects.create(
+        branch=member_in_branch_a.branch,
+        label="Voluntary prayer meeting",
+        attendance_requirement=AttendanceRequirement.OPTIONAL,
+        is_open=False,
+        state=AttendanceSessionState.CLOSED,
+        closed_at=now - timedelta(days=2),
+    )
+    required_absence = AttendanceSession.objects.create(
+        branch=member_in_branch_a.branch,
+        label="Compulsory Sunday service",
+        attendance_requirement=AttendanceRequirement.REQUIRED,
+        is_open=False,
+        state=AttendanceSessionState.CLOSED,
+        closed_at=now - timedelta(days=3),
+    )
+
+    # Preserve legacy data as-is: this old optional ABSENT row must not be
+    # interpreted as a penalty in the student's history.
+    AttendanceRecord.objects.create(
+        session=legacy_optional_absence,
+        member=member_in_branch_a,
+        method=AttendanceMethod.MANUAL,
+        status=AttendanceStatus.ABSENT,
+        checked_in_at=now - timedelta(days=1),
+    )
+    AttendanceRecord.objects.create(
+        session=attended_optional,
+        member=member_in_branch_a,
+        method=AttendanceMethod.MANUAL,
+        status=AttendanceStatus.PRESENT,
+        checked_in_at=now - timedelta(days=2),
+    )
+    AttendanceRecord.objects.create(
+        session=required_absence,
+        member=member_in_branch_a,
+        method=AttendanceMethod.MANUAL,
+        status=AttendanceStatus.ABSENT,
+        checked_in_at=now - timedelta(days=3),
+    )
+
+    api_client.force_authenticate(user=student)
+    response = api_client.get("/api/v1/attendance/history/me/")
+
+    assert response.status_code == 200, response.data
+    rows = {row["session_id"]: row for row in response.data["data"]}
+
+    assert rows[str(missed_optional.id)]["status"] == "not_attended"
+    assert rows[str(missed_optional.id)]["attendance_requirement"] == "OPTIONAL"
+    assert rows[str(legacy_optional_absence.id)]["status"] == "not_attended"
+    assert rows[str(legacy_optional_absence.id)]["attendance_requirement"] == "OPTIONAL"
+    assert rows[str(attended_optional.id)]["status"] == "present"
+    assert rows[str(required_absence.id)]["status"] == "absent"
+
+    # Missing the optional activity is represented only in the read model.
+    assert not AttendanceRecord.objects.filter(
+        session=missed_optional,
+        member=member_in_branch_a,
+    ).exists()
