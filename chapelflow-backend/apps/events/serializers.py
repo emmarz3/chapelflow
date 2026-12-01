@@ -21,7 +21,16 @@ class EventTypeSerializer(serializers.ModelSerializer):
 
 
 class EventScheduleSerializer(serializers.ModelSerializer):
-    attendance_requirement = serializers.CharField(source="event.attendance_requirement", read_only=True)
+    attendance_requirement = serializers.SerializerMethodField()
+
+    def get_attendance_requirement(self, schedule):
+        # Once an attendance session exists, its saved classification is the
+        # historical source of truth. Fall back to the event default only
+        # before a session has been created for this occurrence.
+        saved_requirement = schedule.attendance_sessions.order_by(
+            "-opened_at",
+        ).values_list("attendance_requirement", flat=True).first()
+        return saved_requirement or schedule.event.attendance_requirement
 
     class Meta:
         model = EventSchedule
