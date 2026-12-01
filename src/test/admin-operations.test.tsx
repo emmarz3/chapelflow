@@ -222,6 +222,8 @@ it("sends the attendance reset when the confirmation button is clicked", async (
 
   const confirm = within(dialog).getByRole("button", { name: "Confirm reset for everyone" });
   expect(confirm).toBeEnabled();
+  expect(confirm).toHaveAttribute("type", "submit");
+  expect(confirm).toHaveAttribute("form", "attendance-stats-reset-form");
   await user.click(confirm);
 
   await waitFor(() => expect(adminAttendanceService.setMemberStatsExclusion).toHaveBeenCalledWith(
@@ -230,6 +232,47 @@ it("sends the attendance reset when the confirmation button is clicked", async (
     "Initial live demonstration before official attendance tracking began.",
   ));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+it("keeps the reset dialog open and shows an actionable backend error", async () => {
+  const user = userEvent.setup();
+  const session = {
+    id: "service-reset-error",
+    label: "Pre-launch Sunday service",
+    venue: "",
+    state: "CLOSED" as const,
+    is_open: false,
+    opened_at: "2026-11-29T09:00:00Z",
+    window_opens_at: null,
+    window_closes_at: null,
+    record_count: 24,
+    exclude_from_member_stats: false,
+    member_stats_excluded_at: null,
+    member_stats_exclusion_reason: "",
+  };
+  vi.mocked(adminAttendanceService.sessions).mockResolvedValue({ data: [session] } as never);
+  vi.mocked(adminAttendanceService.setMemberStatsExclusion).mockRejectedValue(
+    new Error("Complete multi-factor authentication before changing attendance totals."),
+  );
+
+  renderPage();
+  await user.click(await screen.findByRole("button", { name: "Reset for everyone" }));
+  const dialog = await screen.findByRole("dialog");
+  const reasonField = within(dialog).getByPlaceholderText(
+    "Example: Initial live demonstration before official attendance tracking began.",
+  );
+  await user.type(reasonField, "Remove the initial demonstration attendance.");
+  await user.click(within(dialog).getByRole("button", { name: "Confirm reset for everyone" }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Complete multi-factor authentication before changing attendance totals.",
+  );
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(adminAttendanceService.setMemberStatsExclusion).toHaveBeenCalledWith(
+    "service-reset-error",
+    true,
+    "Remove the initial demonstration attendance.",
+  );
 });
 
 it("shows a retryable error if attendance records cannot be loaded", async () => {
