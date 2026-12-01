@@ -138,10 +138,15 @@ def test_monthly_report_separates_required_compliance_from_optional_participatio
     api_client, super_admin, branch_a, member_in_branch_a
 ):
 
-    today = timezone.localdate()
-    month_start = today.replace(day=1)
-    days_in_month_to_date = (today - month_start).days + 1
-    month_dates = [month_start + timedelta(days=offset) for offset in range(days_in_month_to_date)]
+    # Use a completed calendar month so the test remains deterministic
+    # when CI runs on the first days of a month.
+    previous_month_end = timezone.localdate().replace(day=1) - timedelta(days=1)
+    report_month = previous_month_end.replace(day=1)
+    next_month = (report_month.replace(day=28) + timedelta(days=4)).replace(day=1)
+    month_dates = [
+        report_month + timedelta(days=offset)
+        for offset in range((next_month - report_month).days)
+    ]
     required_dates = [day for day in month_dates if day.weekday() != 6][:2]
     sunday_dates = [day for day in month_dates if day.weekday() == 6]
     assert len(required_dates) == 2
@@ -178,7 +183,7 @@ def test_monthly_report_separates_required_compliance_from_optional_participatio
     api_client.force_authenticate(user=super_admin)
     response = api_client.get(
         "/api/v1/attendance/sessions/monthly-report/",
-        {"month": today.strftime("%Y-%m"), "branch": str(branch_a.id)},
+        {"month": report_month.strftime("%Y-%m"), "branch": str(branch_a.id)},
     )
     assert response.status_code == 200, response.data
 
