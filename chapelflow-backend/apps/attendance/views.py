@@ -922,18 +922,46 @@ class MemberAttendanceHistoryView(APIView):
         member = Member.objects.filter(user=request.user).first()
         if request.user.get_role_code() != Roles.MEMBER or not is_student_community_member(member):
             return error_response("Attendance is available only to student accounts.", status=403)
-        records = AttendanceRecord.objects.filter(
-            member=member,
-            session__exclude_from_member_stats=False,
+        now = timezone.now()
+        records = list(
+            AttendanceRecord.objects.filter(
+                member=member,
+                session__exclude_from_member_stats=False,
+            ).filter(
+                models.Q(session__attendance_requirement=AttendanceRequirement.REQUIRED)
+                | models.Q(
+                    session__attendance_requirement=AttendanceRequirement.OPTIONAL,
+                    status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
+                )
+            ).select_related(
+                "session", "session__event_schedule", "session__event_schedule__event",
+            ).order_by("-checked_in_at")[:100]
+        )
+
+        # Voluntary non-attendance is part of the student's history, but it is
+        # not an AttendanceRecord and must never be persisted as ABSENT.
+        # Build a read-only history item from the saved session classification.
+        completed_optional_sessions = AttendanceSession.objects.filter(
+            branch_id=member.branch_id,
+            attendance_requirement=AttendanceRequirement.OPTIONAL,
+            exclude_from_member_stats=False,
         ).filter(
-            models.Q(session__attendance_requirement=AttendanceRequirement.REQUIRED)
-            | models.Q(
-                session__attendance_requirement=AttendanceRequirement.OPTIONAL,
+            models.Q(state=AttendanceSessionState.CLOSED)
+            | models.Q(is_open=False)
+            | models.Q(window_closes_at__lte=now)
+        ).select_related("event_schedule", "event_schedule__event")
+
+        attended_optional_session_ids = set(
+            AttendanceRecord.objects.filter(
+                member=member,
+                session__in=completed_optional_sessions,
                 status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
-            )
-        ).select_related("session", "session__event_schedule", "session__event_schedule__event").order_by("-checked_in_at")[:100]
-        return success_response([
+            ).values_list("session_id", flat=True)
+        )
+
+        history = [
             {
+                "session_id": str(record.session_id),
                 "title": record.session.label or (
                     record.session.event_schedule.event.title
                     if record.session.event_schedule_id
@@ -945,7 +973,27 @@ class MemberAttendanceHistoryView(APIView):
                 "attendance_requirement": record.session.attendance_requirement,
             }
             for record in records
-        ])
+        ]
+
+        for session in completed_optional_sessions:
+            if session.id in attended_optional_session_ids:
+                continue
+            service_time = session.window_opens_at or session.opened_at
+            history.append({
+                "session_id": str(session.id),
+                "title": session.label or (
+                    session.event_schedule.event.title
+                    if session.event_schedule_id
+                    else "Voluntary chapel activity"
+                ),
+                "date": service_time,
+                "recorded_at": service_time,
+                "status": "not_attended",
+                "attendance_requirement": AttendanceRequirement.OPTIONAL,
+            })
+
+        history.sort(key=lambda item: item["recorded_at"], reverse=True)
+        return success_response(history[:100])
 
 
 class SelfCheckInView(APIView):
