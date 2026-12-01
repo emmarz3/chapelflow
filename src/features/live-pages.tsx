@@ -380,9 +380,16 @@ export function LiveMembersPage() {
         <section className="attendance-monthly-tools" aria-label="Monthly attendance report">
           <div className="attendance-monthly-tools__intro">
             <img src={BRAND_ASSETS.institutionLogo} alt="Chrisland University Chapel logo" />
-            <div><p className="eyebrow">Chrisland University Chapel</p><h2>Monthly attendance</h2><p>Attendance by service and students who missed a Sunday service.</p></div>
+            <div><p className="eyebrow">Chrisland University Chapel</p><h2>Monthly attendance</h2><p>Official compulsory attendance and voluntary chapel participation, reported separately.</p></div>
           </div>
           <label className="field"><span>Report month</span><input type="month" value={reportMonth} onChange={(event) => { if (event.target.value) setReportMonth(event.target.value); }} /></label>
+          {monthlyReport.data && (
+            <div className="metric-grid attendance-monthly-metrics">
+              <article className="metric-card"><small>Compulsory sessions</small><strong>{monthlyReport.data.compulsory_session_count}</strong><p>Official attendance denominator</p></article>
+              <article className="metric-card"><small>Voluntary events</small><strong>{monthlyReport.data.voluntary_session_count}</strong><p>Participation opportunities</p></article>
+              <article className="metric-card"><small>Voluntary check-ins</small><strong>{monthlyReport.data.voluntary_check_ins}</strong><p>Actual optional participation records</p></article>
+            </div>
+          )}
           <div className="attendance-monthly-tools__actions">
             <span>{monthlyReport.data?.services.length ?? 0} completed services · {monthlyReport.data?.sunday_absentees.length ?? 0} students missed a Sunday service</span>
             <Button
@@ -425,7 +432,7 @@ export function LiveMembersPage() {
           </div>
           {!!monthlyReport.data?.sunday_absentees.length && (
             <div className="attendance-absence-list">
-              <h3>Students who missed a Sunday service</h3>
+              <h3>Students who missed a compulsory Sunday service</h3>
               <div className="attendance-absence-list__scroll">
                 <table>
                   <thead><tr><th>Student</th><th>Level</th><th>Missed service dates</th><th>Monthly attendance</th></tr></thead>
@@ -435,6 +442,51 @@ export function LiveMembersPage() {
                       <td>{academicLevelLabel(student.level)}</td>
                       <td>{student.missed_sunday_services.map((date) => new Date(`${date}T12:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" })).join(", ")}</td>
                       <td>{student.attendance_percentage == null ? "Not available" : `${student.attendance_percentage}%`}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </div>
+          )}
+          {!!monthlyReport.data?.voluntary_events.length && (
+            <div className="attendance-absence-list">
+              <h3>Voluntary participation by event</h3>
+              <p>Attendance is counted as engagement only. Students who did not attend optional events are not listed as absentees.</p>
+              <div className="attendance-absence-list__scroll">
+                <table>
+                  <thead><tr><th>Event</th><th>Date</th><th>Check-ins</th><th>Student attendees</th></tr></thead>
+                  <tbody>{monthlyReport.data.voluntary_events.map((event) => (
+                    <tr key={event.id}>
+                      <td><strong>{event.title}</strong></td>
+                      <td>{new Date(`${event.date}T12:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" })}</td>
+                      <td>{event.check_ins}</td>
+                      <td>
+                        <details>
+                          <summary>View {event.attendees.length} students</summary>
+                          {event.attendees.length ? (
+                            <ul>{event.attendees.map((attendee) => (
+                              <li key={attendee.id}>{attendee.name}{attendee.identifier ? ` · ${attendee.identifier}` : ""} — {attendee.status.toLowerCase()}</li>
+                            ))}</ul>
+                          ) : <span>No student check-ins recorded.</span>}
+                        </details>
+                      </td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </div>
+          )}
+          {!!monthlyReport.data?.voluntary_participation_trend.length && (
+            <div className="attendance-absence-list">
+              <h3>Voluntary participation over time</h3>
+              <p>Daily check-ins across optional chapel activities in the selected month.</p>
+              <div className="attendance-absence-list__scroll">
+                <table>
+                  <thead><tr><th>Date</th><th>Voluntary check-ins</th></tr></thead>
+                  <tbody>{monthlyReport.data.voluntary_participation_trend.map((day) => (
+                    <tr key={day.date}>
+                      <td>{new Date(`${day.date}T12:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" })}</td>
+                      <td>{day.check_ins}</td>
                     </tr>
                   ))}</tbody>
                 </table>
@@ -653,10 +705,20 @@ export function LiveMembersPage() {
         {chapelLeadership && reportStudent && (
           <section className="member-service-attendance">
             <h3>Attendance by service · {reportMonth}</h3>
+            <div className="detail-grid">
+              <div><small>Compulsory attendance</small><strong>{reportStudent.attended_services} of {reportStudent.total_services} · {reportStudent.attendance_percentage == null ? "—" : `${reportStudent.attendance_percentage}%`}</strong></div>
+              <div><small>Voluntary participation</small><strong>{reportStudent.voluntary_sessions_attended} events attended</strong></div>
+              <div><small>Total chapel participation</small><strong>{reportStudent.total_recorded_participation} sessions</strong></div>
+            </div>
             {!monthlyReport.data?.services.length ? <p>No completed services were recorded this month.</p> : monthlyReport.data.services.map((service) => {
               const serviceStatus = reportStudent.service_attendance[service.id];
+              const optional = service.attendance_requirement === "OPTIONAL";
               const attended = serviceStatus === "PRESENT" || serviceStatus === "LATE";
-              return <div key={service.id}><span>{new Date(`${service.date}T12:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" })} · {service.title}{service.is_sunday ? " (Sunday)" : ""}</span><Badge tone={attended ? "success" : serviceStatus === "EXCUSED" ? "neutral" : "warning"}>{serviceStatus ? serviceStatus.toLowerCase() : "absent"}</Badge></div>;
+              const label = optional
+                ? attended ? (serviceStatus === "LATE" ? "Voluntary participation · late" : "Voluntary participation") : "Not attended — optional"
+                : serviceStatus ? serviceStatus.toLowerCase() : "absent";
+              const tone = attended ? "success" : serviceStatus === "EXCUSED" ? "neutral" : optional ? "neutral" : "warning";
+              return <div key={service.id}><span>{new Date(`${service.date}T12:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" })} · {service.title}{service.is_sunday ? " (Sunday)" : ""}<small>{optional ? "Voluntary" : "Compulsory"}</small></span><Badge tone={tone}>{label}</Badge></div>;
             })}
           </section>
         )}
@@ -1393,6 +1455,8 @@ export function LiveEventsPage() {
   const [visibility, setVisibility] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [registerEvent, setRegisterEvent] = useState<EventSummary | null>(null);
+  const [expectationEvent, setExpectationEvent] = useState<EventSummary | null>(null);
+  const [expectationValue, setExpectationValue] = useState<"REQUIRED" | "OPTIONAL">("REQUIRED");
   const toast = useToast();
   const client = useQueryClient();
   const params = {
@@ -1411,6 +1475,15 @@ export function LiveEventsPage() {
     onSuccess: () => {
       setCreateOpen(false);
       toast("Event created successfully.");
+      void client.invalidateQueries({ queryKey: ["events"] });
+    },
+  });
+  const updateExpectation = useMutation({
+    mutationFn: ({ eventId, requirement }: { eventId: string; requirement: "REQUIRED" | "OPTIONAL" }) =>
+      eventService.updateAttendanceRequirement(eventId, requirement),
+    onSuccess: () => {
+      setExpectationEvent(null);
+      toast("Event expectation updated. Existing attendance sessions keep their saved classification.");
       void client.invalidateQueries({ queryKey: ["events"] });
     },
   });
@@ -1437,6 +1510,7 @@ export function LiveEventsPage() {
       venue: String(data.get("venue")),
       capacity: Number(data.get("capacity")),
       visibility: String(data.get("visibility")) as EventSummary["visibility"],
+      attendance_requirement: String(data.get("attendance_requirement")) === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
     });
   }
   return (
@@ -1494,11 +1568,14 @@ export function LiveEventsPage() {
               </div>
               <div className="event-card__body">
                 <div>
-                  <Badge
-                    tone={event.visibility === "public" ? "success" : "neutral"}
-                  >
-                    {event.visibility}
-                  </Badge>
+                  <div className="event-card__badges">
+                    <Badge tone={event.visibility === "public" ? "success" : "neutral"}>
+                      {event.visibility}
+                    </Badge>
+                    <Badge tone={event.attendance_requirement === "OPTIONAL" ? "neutral" : "warning"}>
+                      {event.attendance_requirement === "OPTIONAL" ? "Voluntary" : "Compulsory"}
+                    </Badge>
+                  </div>
                   <h2>{event.title}</h2>
                   <p>
                     <CalendarDays /> {event.date} · {event.time}
@@ -1518,12 +1595,25 @@ export function LiveEventsPage() {
                     />
                   </span>
                 </div>
-                <Button
-                  variant="secondary"
-                  onClick={() => setRegisterEvent(event)}
-                >
-                  {canWrite ? "Open event" : "Register"}
-                </Button>
+                <div className="button-row">
+                  <Button
+                    variant="secondary"
+                    onClick={() => setRegisterEvent(event)}
+                  >
+                    {canWrite ? "Open event" : "Register"}
+                  </Button>
+                  {canWrite && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setExpectationEvent(event);
+                        setExpectationValue(event.attendance_requirement || "REQUIRED");
+                      }}
+                    >
+                      Attendance setting
+                    </Button>
+                  )}
+                </div>
               </div>
             </article>
           ))}
@@ -1573,6 +1663,14 @@ export function LiveEventsPage() {
             min="1"
             required
           />
+          <label className="field" htmlFor="event-attendance-requirement">
+            <span>Attendance expectation</span>
+            <select id="event-attendance-requirement" name="attendance_requirement" defaultValue="REQUIRED">
+              <option value="REQUIRED">Compulsory — students are expected to attend</option>
+              <option value="OPTIONAL">Voluntary — participation is encouraged</option>
+            </select>
+          </label>
+          <small>Voluntary events are recorded as participation and do not count as missed services.</small>
           <label className="field">
             <span>Visibility</span>
             <select name="visibility">
@@ -1586,6 +1684,39 @@ export function LiveEventsPage() {
             </div>
           )}
         </form>
+      </Modal>
+      <Modal
+        open={Boolean(expectationEvent)}
+        onClose={() => setExpectationEvent(null)}
+        title="Attendance expectation"
+        description="This setting applies to newly generated attendance sessions. Existing sessions keep their saved expectation."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setExpectationEvent(null)}>
+              Cancel
+            </Button>
+            <Button
+              loading={updateExpectation.isPending}
+              disabled={!expectationEvent}
+              onClick={() => expectationEvent && updateExpectation.mutate({ eventId: expectationEvent.id, requirement: expectationValue })}
+            >
+              Save expectation
+            </Button>
+          </>
+        }
+      >
+        <div className="form-grid">
+          <div className="field--full"><strong>{expectationEvent?.title}</strong></div>
+          <label className="field field--full">
+            <span>Attendance expectation</span>
+            <select value={expectationValue} onChange={(event) => setExpectationValue(event.target.value as "REQUIRED" | "OPTIONAL")}>
+              <option value="REQUIRED">Compulsory — students are expected to attend</option>
+              <option value="OPTIONAL">Voluntary — participation is encouraged</option>
+            </select>
+          </label>
+          <p className="field--full">Changing this setting will not reclassify attendance sessions that already exist.</p>
+          {updateExpectation.isError && <div className="form-error field--full">{message(updateExpectation.error)}</div>}
+        </div>
       </Modal>
       <Modal
         open={Boolean(registerEvent)}

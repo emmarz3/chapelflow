@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.events.models import Event, EventSchedule
-from apps.attendance.models import AttendanceCheckpoint, AttendanceMethod, AttendanceRecord, AttendanceSession, AttendanceSessionState, AttendanceStatus
+from apps.attendance.models import AttendanceCheckpoint, AttendanceMethod, AttendanceRecord, AttendanceRequirement, AttendanceSession, AttendanceSessionState, AttendanceStatus
 from apps.attendance.services import AttendanceError, issue_checkpoint_token, issue_offline_usher_grant, student_scan_usher_token, student_submit_checkpoint_code
 from apps.members.models import CommunityClassification, Member, MemberQRCode
 from apps.organizations.models import Branch, Organization
@@ -394,3 +394,40 @@ class UsherQrAttendanceTests(TestCase):
             self.assertEqual(client.post("/api/v1/attendance/student-scan/", {"token": token}).status_code, 403)
             with self.assertRaises(AttendanceError):
                 student_scan_usher_token(token=token, user=user)
+
+    def test_student_usher_qr_check_in_records_optional_participation(self):
+        self.session.attendance_requirement = AttendanceRequirement.OPTIONAL
+        self.session.save(update_fields=["attendance_requirement"])
+        token = issue_checkpoint_token(self.checkpoint)["token"]
+        client = APIClient()
+        client.force_authenticate(self.student_user)
+
+        response = client.post(
+            "/api/v1/attendance/student-scan/",
+            {"token": token},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        record = AttendanceRecord.objects.get(session=self.session, member=self.student)
+        self.assertEqual(record.status, AttendanceStatus.PRESENT)
+        self.assertEqual(record.session.attendance_requirement, AttendanceRequirement.OPTIONAL)
+
+    def test_student_rotating_qr_code_records_optional_participation(self):
+        self.session.attendance_requirement = AttendanceRequirement.OPTIONAL
+        self.session.save(update_fields=["attendance_requirement"])
+        issued = issue_checkpoint_token(self.checkpoint)
+        client = APIClient()
+        client.force_authenticate(self.student_user)
+
+        response = client.post(
+            "/api/v1/attendance/student-code/",
+            {"session_id": str(self.session.id), "code": issued["code"]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        record = AttendanceRecord.objects.get(session=self.session, member=self.student)
+        self.assertEqual(record.status, AttendanceStatus.PRESENT)
+        self.assertEqual(record.session.attendance_requirement, AttendanceRequirement.OPTIONAL)
+

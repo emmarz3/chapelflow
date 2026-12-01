@@ -108,7 +108,8 @@ def test_analytics_and_privacy_requests(api_client, chapel_admin_a):
     analytics = api_client.get("/api/v1/analytics/overview/")
     assert analytics.status_code == 200, analytics.data
     assert {item["label"] for item in analytics.data["data"]["metrics"]} >= {
-        "Total members", "Active members", "Attendance records",
+        "Total members", "Active members", "Total chapel check-ins",
+        "Compulsory check-ins", "Voluntary participation",
     }
 
     export = api_client.post("/api/v1/account/data-export-requests/", {}, format="json")
@@ -192,3 +193,48 @@ def test_branch_operations_are_super_admin_only(api_client, super_admin, branch_
     listed = api_client.get("/api/v1/operations/branches/")
     assert listed.status_code == 200
     assert any(row["primary"] == "Campus Chapel" for row in listed.data["data"])
+
+
+def test_operations_analytics_separates_optional_check_ins_from_required_compliance(
+    api_client, chapel_admin_a, member_in_branch_a, branch_a
+):
+    from apps.attendance.models import AttendanceMethod, AttendanceRecord, AttendanceSession, AttendanceSessionState, AttendanceStatus
+
+    now = timezone.now()
+    required = AttendanceSession.objects.create(
+        branch=branch_a, label="Required Sunday", is_open=False,
+        state=AttendanceSessionState.CLOSED, closed_at=now,
+    )
+    optional = AttendanceSession.objects.create(
+        branch=branch_a, label="Voluntary Wednesday",
+        attendance_requirement="OPTIONAL", is_open=False,
+        state=AttendanceSessionState.CLOSED, closed_at=now,
+    )
+    AttendanceRecord.objects.create(
+        session=required, member=member_in_branch_a,
+        method=AttendanceMethod.MANUAL, status=AttendanceStatus.PRESENT,
+        checked_in_at=now,
+    )
+    AttendanceRecord.objects.create(
+        session=optional, member=member_in_branch_a,
+        method=AttendanceMethod.MANUAL, status=AttendanceStatus.LATE,
+        checked_in_at=now,
+    )
+    AttendanceRecord.objects.create(
+        session=required, member=None,
+        method=AttendanceMethod.MANUAL, status=AttendanceStatus.ABSENT,
+        checked_in_at=now,
+    )
+
+    api_client.force_authenticate(chapel_admin_a)
+    response = api_client.get("/api/v1/analytics/overview/")
+
+    assert response.status_code == 200, response.data
+    metrics = {item["label"]: item["value"] for item in response.data["data"]["metrics"]}
+    assert metrics["Total chapel check-ins"] == "2"
+    assert metrics["Compulsory check-ins"] == "1"
+    assert metrics["Voluntary participation"] == "1"
+    trend = response.data["data"]["attendanceTrend"]
+    assert trend and trend[-1]["attendance"] == 2
+    assert trend[-1]["compulsory_attendance"] == 1
+    assert trend[-1]["voluntary_participation"] == 1

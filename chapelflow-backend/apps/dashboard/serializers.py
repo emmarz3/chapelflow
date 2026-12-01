@@ -81,6 +81,10 @@ class AttendanceCountsSerializer(serializers.Serializer):
     average_attendance = serializers.FloatField()
     member_attendance = serializers.IntegerField()
     visitor_attendance = serializers.IntegerField()
+    required_check_ins = serializers.IntegerField(required=False, default=0)
+    voluntary_check_ins = serializers.IntegerField(required=False, default=0)
+    unique_required_attendees = serializers.IntegerField(required=False, default=0)
+    unique_voluntary_attendees = serializers.IntegerField(required=False, default=0)
 
 
 # =============================================================================
@@ -291,6 +295,7 @@ class MemberPersonalDashboardSerializer(serializers.Serializer):
     groups = serializers.ListField(child=serializers.CharField())
     upcoming_registrations = serializers.IntegerField()
     recent_attendance_count = serializers.IntegerField()
+    recent_voluntary_participation_count = serializers.IntegerField(required=False, default=0)
 
 
 class ExecutiveDashboardSerializer(serializers.Serializer):

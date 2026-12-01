@@ -684,7 +684,7 @@ class TestSensitiveDataProtection:
         
         # Verify response contains only expected fields
         data = response.json()["data"]
-        assert set(data.keys()) == {"membership_status", "groups", "upcoming_registrations", "recent_attendance_count"}
+        assert set(data.keys()) == {"membership_status", "groups", "upcoming_registrations", "recent_attendance_count", "recent_voluntary_participation_count"}
 
 
 # =============================================================================

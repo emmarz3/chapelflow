@@ -150,7 +150,8 @@ const navGroups: { label: string; items: NavItem[] }[] = [
         label: "Service control room",
         path: "/app/admin/control-room",
         icon: <Activity />,
-        roles: ["super_admin"],
+        permission: "attendance:write",
+        roles: ["super_admin", "chapel_admin"],
       },
     ],
   },
@@ -292,6 +293,7 @@ function operationalNavGroups(user: User): { label: string; items: NavItem[] }[]
   const members: NavItem = { label: "Students", path: "/app/members", icon: <Users />, permission: "members:read", roles: [role] };
   const events: NavItem = { label: "Events and programmes", path: "/app/events", icon: <CalendarDays />, permission: "events:read", roles: [role] };
   const operations: NavItem = { label: "Operations", path: "/app/operations", icon: <Activity />, roles: [role] };
+  const attendanceControlRoom: NavItem = { label: "Service control room", path: "/app/admin/control-room", icon: <Activity />, permission: "attendance:write", roles: [role] };
   const care: NavItem = { label: "Prayer and care", path: "/app/care", icon: <HeartHandshake />, roles: [role] };
   const upperRoom: NavItem = { label: "The Upper Room", path: "/app/upper-room", icon: <MessagesSquare />, roles: [role] };
   const safety: NavItem = { label: "Community safety", path: "/app/community-safety", icon: <ShieldCheck />, roles: [role] };
@@ -302,8 +304,8 @@ function operationalNavGroups(user: User): { label: string; items: NavItem[] }[]
   const giving: NavItem = { label: "Offerings & tithes", path: "/app/giving", icon: <Coins />, roles: [role] };
   const inventory: NavItem = { label: "Inventory", path: "/app/assets", icon: <Package />, permission: "assets:read", roles: [role] };
   const inventoryItems = hasPermission(user, "assets:read") ? [inventory] : [];
-  if (role === "chaplain") return [{ label: "Chapel oversight", items: [overview, { label: "Community oversight", path: "/app/community-oversight", icon: <Building2 />, roles: [role] }, { label: "Leadership announcements", path: "/app/leadership-notices", icon: <Megaphone />, roles: [role] }, operations, care, upperRoom, safety, inbox, notificationSettings, giving, ...mediaItems, ...inventoryItems, members, events] }];
-  if (role === "student_chaplain") return [{ label: "Student operations", items: [overview, { label: "Community oversight", path: "/app/community-oversight", icon: <Building2 />, roles: [role] }, { label: "Leadership announcements", path: "/app/leadership-notices", icon: <Megaphone />, roles: [role] }, operations, care, upperRoom, safety, inbox, notificationSettings, giving, ...mediaItems, ...inventoryItems, members, { ...events, label: "Chapel services" }] }];
+  if (role === "chaplain") return [{ label: "Chapel oversight", items: [overview, attendanceControlRoom, { label: "Community oversight", path: "/app/community-oversight", icon: <Building2 />, roles: [role] }, { label: "Leadership announcements", path: "/app/leadership-notices", icon: <Megaphone />, roles: [role] }, operations, care, upperRoom, safety, inbox, notificationSettings, giving, ...mediaItems, ...inventoryItems, members, events] }];
+  if (role === "student_chaplain") return [{ label: "Student operations", items: [overview, attendanceControlRoom, { label: "Community oversight", path: "/app/community-oversight", icon: <Building2 />, roles: [role] }, { label: "Leadership announcements", path: "/app/leadership-notices", icon: <Megaphone />, roles: [role] }, operations, care, upperRoom, safety, inbox, notificationSettings, giving, ...mediaItems, ...inventoryItems, members, { ...events, label: "Chapel services" }] }];
   if (role === "assistant_student_chaplain" || role === "hostel_coordinator") {
     return [{
       label: role === "hostel_coordinator" ? "Hostel fellowship coordination" : "Student Chapel support",

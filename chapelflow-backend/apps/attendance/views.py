@@ -10,11 +10,12 @@ from datetime import date
 from uuid import UUID
 
 from apps.members.models import Member, MemberQRCode, is_student_community_member
+from common.constants.attendance import AttendanceRequirement
 from common.constants.roles import PermissionCodes, Roles
 from common.permissions.rbac import HasRolePermission
 from common.permissions.scoping import BranchScopedQuerysetMixin, user_can_access_branch
 from common.utils.responses import error_response, success_response
-from .models import AttendanceCheckpoint, AttendanceCorrection, AttendanceRecord, AttendanceScanAttempt, AttendanceSession, AttendanceSessionState, CheckInDevice, VisitorAttendance
+from .models import AttendanceCheckpoint, AttendanceCorrection, AttendanceRecord, AttendanceScanAttempt, AttendanceSession, AttendanceSessionState, AttendanceStatus, CheckInDevice, VisitorAttendance
 from .serializers import (
     AttendanceRecordSerializer, AttendanceSessionSerializer, CheckInDeviceSerializer,
     KioskCheckInSerializer, ManualCheckInSerializer, OfflineSyncRequestSerializer, OfflineUsherScanSerializer, QRCheckInSerializer,
@@ -46,11 +47,25 @@ class AttendanceSessionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
     }
 
     def get_base_queryset(self):
-        return AttendanceSession.objects.select_related("branch", "event_schedule")
+        return AttendanceSession.objects.select_related("branch", "event_schedule", "event_schedule__event")
+
+    def perform_create(self, serializer):
+        # Explicit session choice wins. When an event-linked session omits the
+        # field, snapshot the event default now so later event edits cannot
+        # silently rewrite this occurrence's attendance rules.
+        requirement = self.request.data.get("attendance_requirement")
+        schedule = serializer.validated_data.get("event_schedule")
+        if requirement is None:
+            requirement = (
+                schedule.event.attendance_requirement
+                if schedule is not None
+                else AttendanceRequirement.REQUIRED
+            )
+        serializer.save(attendance_requirement=requirement)
 
     @action(detail=False, methods=["get"], url_path="monthly-report")
     def monthly_report(self, request):
-        """Return scoped student attendance and Sunday no-shows for one month."""
+        """Return compulsory compliance and voluntary participation for one month."""
         from common.constants.roles import Roles
         if request.user.get_role_code() not in {
             Roles.SUPER_ADMIN, Roles.CHAPEL_ADMIN, Roles.CHAPLAIN, Roles.STUDENT_CHAPLAIN,
@@ -73,18 +88,30 @@ class AttendanceSessionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         if not user_can_access_branch(request.user, branch_id):
             return error_response("Attendance report not found.", status=404)
 
+        report_now = timezone.now()
         sessions = list(self.filter_queryset(self.get_queryset()).filter(
-            branch_id=branch_id, is_open=False, exclude_from_member_stats=False,
-        ))
+            branch_id=branch_id,
+            exclude_from_member_stats=False,
+        ).filter(
+            models.Q(state=AttendanceSessionState.CLOSED)
+            | models.Q(is_open=False)
+            | models.Q(window_closes_at__lt=report_now)
+        ).select_related("event_schedule", "event_schedule__event"))
         period_sessions = []
+        required_sessions = []
+        voluntary_sessions = []
         sunday_sessions = []
         for session in sessions:
             service_time = session.window_opens_at or session.opened_at
             service_date = timezone.localtime(service_time).date()
             if period_start <= service_date < period_end:
                 period_sessions.append((session, service_date))
-                if service_date.weekday() == 6:
-                    sunday_sessions.append((session, service_date))
+                if session.attendance_requirement == AttendanceRequirement.REQUIRED:
+                    required_sessions.append((session, service_date))
+                    if service_date.weekday() == 6:
+                        sunday_sessions.append((session, service_date))
+                else:
+                    voluntary_sessions.append((session, service_date))
 
         from apps.members.models import CommunityClassification, Member, MembershipStatus
         students = list(Member.objects.filter(
@@ -109,16 +136,71 @@ class AttendanceSessionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             "date": service_date.isoformat(),
             "title": session.label or (session.event_schedule.event.title if session.event_schedule_id else "Chapel service"),
             "is_sunday": service_date.weekday() == 6,
+            "attendance_requirement": session.attendance_requirement,
         } for session, service_date in period_sessions]
+
+        optional_session_ids = [session.id for session, _ in voluntary_sessions]
+        voluntary_checkins_by_session = dict(
+            AttendanceRecord.objects.filter(
+                session_id__in=optional_session_ids,
+                status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
+            ).values("session_id").annotate(check_ins=models.Count("id")).values_list("session_id", "check_ins")
+        )
+        voluntary_attendees_by_session = {}
+        for record in AttendanceRecord.objects.filter(
+            session_id__in=optional_session_ids,
+            member_id__in=[student.id for student in students],
+            status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
+        ).select_related("member", "member__department", "member__user").order_by("member__last_name", "member__first_name"):
+            member = record.member
+            voluntary_attendees_by_session.setdefault(str(record.session_id), []).append({
+                "id": str(member.id),
+                "name": member.full_name,
+                "identifier": member.user.matric_no if member.user_id else "",
+                "department": member.department.name if member.department_id else "",
+                "level": member.academic_level or "",
+                "status": record.status,
+            })
+        voluntary_events = [{
+            "id": str(session.id),
+            "date": service_date.isoformat(),
+            "title": session.label or (session.event_schedule.event.title if session.event_schedule_id else "Voluntary chapel activity"),
+            "check_ins": voluntary_checkins_by_session.get(session.id, 0),
+            "attendees": voluntary_attendees_by_session.get(str(session.id), []),
+        } for session, service_date in voluntary_sessions]
+        voluntary_check_ins = sum(item["check_ins"] for item in voluntary_events)
+        daily_voluntary_activity = {}
+        for event in voluntary_events:
+            daily_voluntary_activity[event["date"]] = daily_voluntary_activity.get(event["date"], 0) + event["check_ins"]
+        voluntary_participation_trend = [
+            {"date": activity_date, "check_ins": check_ins}
+            for activity_date, check_ins in sorted(daily_voluntary_activity.items())
+        ]
+
         student_rows = []
         for student in students:
             records = by_student.get(str(student.id), {})
-            attended = sum(1 for service in period_sessions if records.get(str(service[0].id), {}).get("status") in {"PRESENT", "LATE"})
-            excused = sum(1 for service in period_sessions if records.get(str(service[0].id), {}).get("status") == "EXCUSED")
-            denominator = max(0, len(period_sessions) - excused)
-            missed_sundays = [service[1].isoformat() for service in sunday_sessions
-                              if records.get(str(service[0].id), {}).get("status") not in {"PRESENT", "LATE", "EXCUSED"}]
-            checked_in = [record["checked_in_at"] for record in records.values() if record["status"] in {"PRESENT", "LATE"} and record["checked_in_at"]]
+            required_attended = sum(
+                1 for service in required_sessions
+                if records.get(str(service[0].id), {}).get("status") in {"PRESENT", "LATE"}
+            )
+            required_excused = sum(
+                1 for service in required_sessions
+                if records.get(str(service[0].id), {}).get("status") == "EXCUSED"
+            )
+            denominator = max(0, len(required_sessions) - required_excused)
+            voluntary_attended = sum(
+                1 for service in voluntary_sessions
+                if records.get(str(service[0].id), {}).get("status") in {"PRESENT", "LATE"}
+            )
+            missed_sundays = [
+                service[1].isoformat() for service in sunday_sessions
+                if records.get(str(service[0].id), {}).get("status") not in {"PRESENT", "LATE", "EXCUSED"}
+            ]
+            checked_in = [
+                record["checked_in_at"] for record in records.values()
+                if record["status"] in {"PRESENT", "LATE"} and record["checked_in_at"]
+            ]
             student_rows.append({
                 "id": str(student.id), "name": student.full_name,
                 "identifier": student.user.matric_no if student.user_id else "",
@@ -126,8 +208,10 @@ class AttendanceSessionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
                 "programme": student.department.name if student.department_id else "",
                 "department": student.department.name if student.department_id else "",
                 "level": student.academic_level or "", "status": student.membership_status,
-                "attendance_percentage": round(attended * 100 / denominator) if denominator else None,
-                "attended_services": attended, "total_services": denominator,
+                "attendance_percentage": round(required_attended * 100 / denominator, 1) if denominator else None,
+                "attended_services": required_attended, "total_services": denominator,
+                "voluntary_sessions_attended": voluntary_attended,
+                "total_recorded_participation": required_attended + voluntary_attended,
                 "last_seen": max(checked_in).isoformat() if checked_in else "",
                 "missed_sunday_services": missed_sundays,
                 "service_attendance": {service_id: data["status"] for service_id, data in records.items()},
@@ -137,6 +221,11 @@ class AttendanceSessionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             "services": services,
             "students": student_rows,
             "sunday_absentees": [student for student in student_rows if student["missed_sunday_services"]],
+            "compulsory_session_count": len(required_sessions),
+            "voluntary_session_count": len(voluntary_sessions),
+            "voluntary_check_ins": voluntary_check_ins,
+            "voluntary_events": sorted(voluntary_events, key=lambda item: item["check_ins"], reverse=True),
+            "voluntary_participation_trend": voluntary_participation_trend,
         })
 
     @action(detail=True, methods=["post"], url_path="member-stats-exclusion")
@@ -355,6 +444,8 @@ class AttendanceRecordViewSet(BranchScopedQuerysetMixin, StandardReadOnlyModelVi
         if not serializer.is_valid():
             return error_response("Validation failed.", serializer.errors, status=400)
         new_status = serializer.validated_data["status"]
+        if record.session.attendance_requirement == AttendanceRequirement.OPTIONAL and new_status == "ABSENT":
+            return error_response("Optional sessions cannot record non-attendance as an absence.", status=400)
         if record.status == new_status:
             return error_response("The attendance status is already set to that value.", status=400)
         correction = AttendanceCorrection.objects.create(
@@ -717,7 +808,7 @@ class MemberAttendancePassView(APIView):
         # retain is_open=True for administration, but it must never be offered
         # as the target for a rotating attendance code.
         session = (
-            AttendanceSession.objects.filter(
+            AttendanceSession.objects.select_related("event_schedule__event").filter(
                 branch=member.branch,
                 is_open=True,
                 state=AttendanceSessionState.OPEN,
@@ -729,8 +820,10 @@ class MemberAttendancePassView(APIView):
         completed_sessions = AttendanceSession.objects.filter(
             branch=member.branch,
             exclude_from_member_stats=False,
+            attendance_requirement=AttendanceRequirement.REQUIRED,
         ).filter(
             models.Q(state=AttendanceSessionState.CLOSED)
+            | models.Q(is_open=False)
             | models.Q(window_closes_at__lt=now)
         )
         completed_session_ids = completed_sessions.values_list("id", flat=True)
@@ -747,6 +840,20 @@ class MemberAttendancePassView(APIView):
         total_services = completed_sessions.count()
         eligible_services = max(total_services - excused_services, 0)
         missed_services = max(eligible_services - attended_services, 0)
+        voluntary_sessions = AttendanceSession.objects.filter(
+            branch=member.branch,
+            exclude_from_member_stats=False,
+            attendance_requirement=AttendanceRequirement.OPTIONAL,
+        ).filter(
+            models.Q(state=AttendanceSessionState.CLOSED)
+            | models.Q(is_open=False)
+            | models.Q(window_closes_at__lt=now)
+        )
+        voluntary_sessions_attended = AttendanceRecord.objects.filter(
+            member=member,
+            session__in=voluntary_sessions,
+            status__in=["PRESENT", "LATE"],
+        ).values("session_id").distinct().count()
         session_state = None
         if session is not None:
             session_state = session.state.lower()
@@ -765,10 +872,11 @@ class MemberAttendancePassView(APIView):
             "passStatus": "active" if member.membership_status == "ACTIVE" else "inactive",
             "session": None if session is None else {
                 "id": str(session.id),
-                "title": session.label or "Chapel service",
+                "title": session.label or (session.event_schedule.event.title if session.event_schedule_id else "Chapel service"),
                 "state": session_state,
                 "opens_at": session.window_opens_at or session.opened_at,
                 "closes_at": session.window_closes_at,
+                "attendance_requirement": session.attendance_requirement,
             },
             # A student's identity QR is deliberately not returned here. It
             # lives behind a separate self-only endpoint and is never accepted
@@ -780,7 +888,9 @@ class MemberAttendancePassView(APIView):
                 "total_services": total_services,
                 "attended_services": attended_services,
                 "missed_services": missed_services,
-                "percentage": round((attended_services / eligible_services) * 100) if eligible_services else None,
+                "percentage": round((attended_services / eligible_services) * 100, 1) if eligible_services else None,
+                "voluntary_sessions_attended": voluntary_sessions_attended,
+                "total_recorded_participation": attended_services + voluntary_sessions_attended,
             },
         })
 
@@ -812,19 +922,78 @@ class MemberAttendanceHistoryView(APIView):
         member = Member.objects.filter(user=request.user).first()
         if request.user.get_role_code() != Roles.MEMBER or not is_student_community_member(member):
             return error_response("Attendance is available only to student accounts.", status=403)
-        records = AttendanceRecord.objects.filter(
-            member=member,
-            session__exclude_from_member_stats=False,
-        ).select_related("session").order_by("-checked_in_at")[:100]
-        return success_response([
+        now = timezone.now()
+        records = list(
+            AttendanceRecord.objects.filter(
+                member=member,
+                session__exclude_from_member_stats=False,
+            ).filter(
+                models.Q(session__attendance_requirement=AttendanceRequirement.REQUIRED)
+                | models.Q(
+                    session__attendance_requirement=AttendanceRequirement.OPTIONAL,
+                    status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
+                )
+            ).select_related(
+                "session", "session__event_schedule", "session__event_schedule__event",
+            ).order_by("-checked_in_at")[:100]
+        )
+
+        # Voluntary non-attendance is part of the student's history, but it is
+        # not an AttendanceRecord and must never be persisted as ABSENT.
+        # Build a read-only history item from the saved session classification.
+        completed_optional_sessions = AttendanceSession.objects.filter(
+            branch_id=member.branch_id,
+            attendance_requirement=AttendanceRequirement.OPTIONAL,
+            exclude_from_member_stats=False,
+        ).filter(
+            models.Q(state=AttendanceSessionState.CLOSED)
+            | models.Q(is_open=False)
+            | models.Q(window_closes_at__lte=now)
+        ).select_related("event_schedule", "event_schedule__event")
+
+        attended_optional_session_ids = set(
+            AttendanceRecord.objects.filter(
+                member=member,
+                session__in=completed_optional_sessions,
+                status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
+            ).values_list("session_id", flat=True)
+        )
+
+        history = [
             {
-                "title": record.session.label or "Chapel service",
+                "session_id": str(record.session_id),
+                "title": record.session.label or (
+                    record.session.event_schedule.event.title
+                    if record.session.event_schedule_id
+                    else "Chapel service"
+                ),
                 "date": record.checked_in_at,
                 "recorded_at": record.checked_in_at,
                 "status": str(record.status).lower(),
+                "attendance_requirement": record.session.attendance_requirement,
             }
             for record in records
-        ])
+        ]
+
+        for session in completed_optional_sessions:
+            if session.id in attended_optional_session_ids:
+                continue
+            service_time = session.window_opens_at or session.opened_at
+            history.append({
+                "session_id": str(session.id),
+                "title": session.label or (
+                    session.event_schedule.event.title
+                    if session.event_schedule_id
+                    else "Voluntary chapel activity"
+                ),
+                "date": service_time,
+                "recorded_at": service_time,
+                "status": "not_attended",
+                "attendance_requirement": AttendanceRequirement.OPTIONAL,
+            })
+
+        history.sort(key=lambda item: item["recorded_at"], reverse=True)
+        return success_response(history[:100])
 
 
 class SelfCheckInView(APIView):

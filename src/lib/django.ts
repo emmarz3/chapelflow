@@ -207,6 +207,7 @@ function event(value: Row): EventSummary {
     registered: Number(value.registration_count ?? 0),
     capacity: Number(value.capacity ?? 0),
     visibility: value.is_public ? "public" : "private",
+    attendance_requirement: value.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
   };
 }
 
@@ -540,6 +541,14 @@ export async function djangoRequest(
     return paged(await call(`/events/public/${suffix}`), event);
   if (route === "/events" && method === "GET")
     return paged(await call(`/events/${suffix}`), event);
+  const eventDetail = route.match(/^\/events\/([^/]+)$/);
+  if (eventDetail && method === "PATCH") {
+    const response = await call(
+      `/events/${encodeURIComponent(eventDetail[1]!)}/`,
+      json("PATCH", body),
+    );
+    return { data: event(row(response.data)) };
+  }
   if (route === "/events" && method === "POST") {
     const start = new Date(`${str(body.date)}T${str(body.time)}`);
     const end = new Date(`${str(body.date)}T${str(body.endTime)}`);
@@ -556,6 +565,7 @@ export async function djangoRequest(
         is_public: body.visibility !== "private",
         requires_registration: true,
         capacity: body.capacity ? Number(body.capacity) : null,
+        attendance_requirement: body.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
       }),
     );
     return { data: event(row(response.data)) };
@@ -739,6 +749,7 @@ export async function djangoRequest(
         endsAt: closesAt,
         status,
         isOpen: session.is_open === true,
+        attendanceRequirement: session.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
         createdAt: str(session.opened_at),
         recordCount: Number(session.record_count || 0),
         raw: session,
@@ -752,6 +763,7 @@ export async function djangoRequest(
     return { data: sessions.map((session) => ({
       id: session.id, title: session.title, venue: session.venue, startsAt: session.startsAt,
       endsAt: session.endsAt, status: session.status, isOpen: session.isOpen,
+      attendanceRequirement: session.attendanceRequirement,
       createdAt: session.createdAt,
     })) };
   }
@@ -769,6 +781,7 @@ export async function djangoRequest(
     const summaries = sessions.map((session) => ({
       id: session.id, title: session.title, venue: session.venue, startsAt: session.startsAt,
       endsAt: session.endsAt, status: session.status, isOpen: session.isOpen,
+      attendanceRequirement: session.attendanceRequirement,
       createdAt: session.createdAt,
     }));
     if (!current) return { data: { session: null, records: [], sessions: summaries } };
@@ -799,6 +812,7 @@ export async function djangoRequest(
           status: "open",
           opensAt: current.startsAt,
           closesAt: current.endsAt,
+          attendanceRequirement: current.attendanceRequirement,
           count: Number(raw.record_count || records.length),
           lateCount: records.filter((record) => record.status === "late").length,
           manualCount: records.filter((record) => record.method === "manual").length,
@@ -820,6 +834,7 @@ export async function djangoRequest(
       venue: body.venue,
       window_opens_at: opensAt.toISOString(),
       window_closes_at: closesAt.toISOString(),
+      attendance_requirement: body.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
     }));
   }
   const attendanceSessionDetail = route.match(/^\/attendance\/sessions\/([^/]+)$/);

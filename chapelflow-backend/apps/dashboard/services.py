@@ -529,13 +529,26 @@ def get_attendance_counts(
         session_id__in=session_ids,
         checked_in_at__date__gte=start_date,
         checked_in_at__date__lte=end_date,
+        status__in=["PRESENT", "LATE"],
     )
     
     total = qs.count()
-    unique = qs.filter(member__isnull=False).values("member").distinct().count()
-    member_count = qs.filter(member__isnull=False).count()
-    visitor_count = qs.filter(member__isnull=True, visitor__isnull=False).count()
-    
+    unique = qs.filter(member__isnull=False, status__in=["PRESENT", "LATE"]).values("member").distinct().count()
+    member_count = qs.filter(member__isnull=False, status__in=["PRESENT", "LATE"]).count()
+    visitor_count = qs.filter(member__isnull=True, visitor__isnull=False, status__in=["PRESENT", "LATE"]).count()
+    required_queryset = qs.filter(
+        session__attendance_requirement="REQUIRED",
+        status__in=["PRESENT", "LATE"],
+    )
+    voluntary_queryset = qs.filter(
+        session__attendance_requirement="OPTIONAL",
+        status__in=["PRESENT", "LATE"],
+    )
+    required_check_ins = required_queryset.count()
+    voluntary_check_ins = voluntary_queryset.count()
+    unique_required_attendees = required_queryset.filter(member__isnull=False).values("member").distinct().count()
+    unique_voluntary_attendees = voluntary_queryset.filter(member__isnull=False).values("member").distinct().count()
+
     # Calculate average per session
     sessions_count = session_qs.filter(
         opened_at__date__gte=start_date,
@@ -550,31 +563,70 @@ def get_attendance_counts(
         "average_attendance": round(average, 2),
         "member_attendance": member_count,
         "visitor_attendance": visitor_count,
+        "required_check_ins": required_check_ins,
+        "voluntary_check_ins": voluntary_check_ins,
+        "unique_required_attendees": unique_required_attendees,
+        "unique_voluntary_attendees": unique_voluntary_attendees,
     }
 
 
 def get_attendance_rate(user) -> Optional[float]:
     """
-    Calculate attendance rate (unique attendees / active members).
-    
-    Returns:
-        Attendance rate percentage or None if no active members
+    Calculate compulsory attendance compliance over completed REQUIRED sessions
+    in the last 30 days.
+
+    Each active member contributes one eligible opportunity per completed
+    required session. Excused required sessions are removed from the denominator.
+    Optional activity never increases or decreases this rate.
     """
+    from apps.attendance.models import AttendanceRecord, AttendanceSession
     from apps.members.models import Member, MembershipStatus
-    
-    member_qs = get_scoped_queryset(Member, user)
-    active_members = member_qs.filter(membership_status=MembershipStatus.ACTIVE).count()
-    
+
+    member_qs = get_scoped_queryset(Member, user).filter(
+        membership_status=MembershipStatus.ACTIVE,
+    )
+    active_members = member_qs.count()
     if active_members == 0:
         return None
-    
-    # Get attendance for last 30 days
-    thirty_days_ago = timezone.now().date() - timedelta(days=30)
-    attendance_data = get_attendance_counts(user, start_date=thirty_days_ago)
-    
-    unique_attendees = attendance_data["unique_attendees"]
-    
-    return round((unique_attendees / active_members) * 100, 2)
+
+    now = timezone.now()
+    thirty_days_ago = now.date() - timedelta(days=30)
+    required_sessions = get_scoped_queryset(AttendanceSession, user).filter(
+        exclude_from_member_stats=False,
+        attendance_requirement="REQUIRED",
+        opened_at__date__gte=thirty_days_ago,
+    ).filter(
+        Q(state="CLOSED") | Q(is_open=False) | Q(window_closes_at__lt=now),
+    )
+    member_counts_by_branch = dict(
+        member_qs.values("branch_id").annotate(member_count=Count("id")).values_list("branch_id", "member_count")
+    )
+    session_counts_by_branch = dict(
+        required_sessions.values("branch_id").annotate(session_count=Count("id")).values_list("branch_id", "session_count")
+    )
+    eligible_opportunities = sum(
+        member_counts_by_branch.get(branch_id, 0) * session_count
+        for branch_id, session_count in session_counts_by_branch.items()
+    )
+    if eligible_opportunities == 0:
+        return None
+
+    records = AttendanceRecord.objects.filter(
+        session__in=required_sessions,
+        member__in=member_qs,
+    )
+    attended_opportunities = records.filter(
+        status__in=["PRESENT", "LATE"],
+    ).values("member_id", "session_id").distinct().count()
+    excused_opportunities = records.filter(
+        status="EXCUSED",
+    ).values("member_id", "session_id").distinct().count()
+
+    eligible_opportunities -= excused_opportunities
+    if eligible_opportunities <= 0:
+        return None
+
+    return round((attended_opportunities / eligible_opportunities) * 100, 1)
 
 
 def get_attendance_trend(
@@ -604,7 +656,10 @@ def get_attendance_trend(
     session_ids = session_qs.values_list("id", flat=True)
     
     # Get attendance records for scoped sessions
-    qs = AttendanceRecord.objects.filter(session_id__in=session_ids)
+    qs = AttendanceRecord.objects.filter(
+        session_id__in=session_ids,
+        status__in=["PRESENT", "LATE"],
+    )
     
     return aggregate_by_time_period(
         qs, "checked_in_at", start_date, end_date, period=period
@@ -639,6 +694,7 @@ def get_attendance_by_method(
         session_id__in=session_ids,
         checked_in_at__date__gte=start_date,
         checked_in_at__date__lte=end_date,
+        status__in=["PRESENT", "LATE"],
     )
     
     return list(

@@ -1046,9 +1046,11 @@ class AnalyticsOverviewView(APIView):
         members = Member.objects.filter(branch_id__in=branch_ids)
         attendance = AttendanceRecord.objects.filter(
             session__branch_id__in=branch_ids,
+            session__exclude_from_member_stats=False,
             checked_in_at__gte=start,
             checked_in_at__lt=end,
-        )
+            status__in=["PRESENT", "LATE"],
+        ).select_related("session", "session__branch", "member")
         return start, end, members, attendance
 
     def get(self, request):
@@ -1060,6 +1062,8 @@ class AnalyticsOverviewView(APIView):
         total = members.count()
         active = members.filter(membership_status=MembershipStatus.ACTIVE).count()
         scans = attendance.count()
+        compulsory_scans = attendance.filter(session__attendance_requirement="REQUIRED").count()
+        voluntary_scans = attendance.filter(session__attendance_requirement="OPTIONAL").count()
         by_level = list(
             members.exclude(academic_level="")
             .values("academic_level").annotate(value=Count("id"))
@@ -1068,17 +1072,28 @@ class AnalyticsOverviewView(APIView):
         trend = (
             attendance.annotate(week_start=TruncWeek("checked_in_at"))
             .values("week_start")
-            .annotate(attendance=Count("id"))
+            .annotate(
+                attendance=Count("id"),
+                compulsory_attendance=Count("id", filter=Q(session__attendance_requirement="REQUIRED")),
+                voluntary_participation=Count("id", filter=Q(session__attendance_requirement="OPTIONAL")),
+            )
             .order_by("week_start")
         )
         return success_response({
             "metrics": [
                 {"label": "Total members", "value": str(total), "note": "Current authorized scope"},
                 {"label": "Active members", "value": str(active), "note": "Active membership records"},
-                {"label": "Attendance records", "value": str(scans), "note": f"{start:%d %b %Y} – {end:%d %b %Y}"},
+                {"label": "Total chapel check-ins", "value": str(scans), "note": f"{start:%d %b %Y} – {end:%d %b %Y}"},
+                {"label": "Compulsory check-ins", "value": str(compulsory_scans), "note": "Required sessions only"},
+                {"label": "Voluntary participation", "value": str(voluntary_scans), "note": "Optional sessions only"},
             ],
             "attendanceTrend": [
-                {"week": row["week_start"].strftime("%d %b"), "attendance": row["attendance"]}
+                {
+                    "week": row["week_start"].strftime("%d %b"),
+                    "attendance": row["attendance"],
+                    "compulsory_attendance": row["compulsory_attendance"],
+                    "voluntary_participation": row["voluntary_participation"],
+                }
                 for row in trend if row["week_start"]
             ],
             "byLevel": [{"name": row["academic_level"], "value": row["value"]} for row in by_level],
@@ -1091,6 +1106,8 @@ class AnalyticsOverviewView(APIView):
         total_members = members.count()
         active_members = members.filter(membership_status=MembershipStatus.ACTIVE).count()
         attendance_count = attendance.count()
+        compulsory_count = attendance.filter(session__attendance_requirement="REQUIRED").count()
+        voluntary_count = attendance.filter(session__attendance_requirement="OPTIONAL").count()
         from apps.reports.services import export_rows_pdf
 
         rows = [
@@ -1114,12 +1131,30 @@ class AnalyticsOverviewView(APIView):
             },
             {
                 "section": "Summary",
-                "record": "Attendance records",
+                "record": "Total chapel check-ins",
                 "date": f"{start:%Y-%m-%d} to {end:%Y-%m-%d}",
                 "branch": "Authorized scope",
                 "category": "Attendance",
                 "status": "",
                 "value": attendance_count,
+            },
+            {
+                "section": "Summary",
+                "record": "Compulsory check-ins",
+                "date": f"{start:%Y-%m-%d} to {end:%Y-%m-%d}",
+                "branch": "Authorized scope",
+                "category": "REQUIRED",
+                "status": "",
+                "value": compulsory_count,
+            },
+            {
+                "section": "Summary",
+                "record": "Voluntary participation",
+                "date": f"{start:%Y-%m-%d} to {end:%Y-%m-%d}",
+                "branch": "Authorized scope",
+                "category": "OPTIONAL",
+                "status": "",
+                "value": voluntary_count,
             },
         ]
 
@@ -1161,7 +1196,10 @@ class AnalyticsOverviewView(APIView):
                 "record": member_name,
                 "date": record.checked_in_at,
                 "branch": record.session.branch.name if record.session.branch_id else "",
-                "category": record.session.label or f"Session {record.session_id}",
+                "category": (
+                    f"{record.session.label or f'Session {record.session_id}'} · "
+                    f"{'Voluntary' if record.session.attendance_requirement == 'OPTIONAL' else 'Compulsory'}"
+                ),
                 "status": record.get_status_display() if hasattr(record, "get_status_display") else record.status,
                 "value": record.method,
             })

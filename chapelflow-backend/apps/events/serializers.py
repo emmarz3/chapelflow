@@ -21,10 +21,21 @@ class EventTypeSerializer(serializers.ModelSerializer):
 
 
 class EventScheduleSerializer(serializers.ModelSerializer):
+    attendance_requirement = serializers.SerializerMethodField()
+
+    def get_attendance_requirement(self, schedule):
+        # Once an attendance session exists, its saved classification is the
+        # historical source of truth. Fall back to the event default only
+        # before a session has been created for this occurrence.
+        saved_requirement = schedule.attendance_sessions.order_by(
+            "-opened_at",
+        ).values_list("attendance_requirement", flat=True).first()
+        return saved_requirement or schedule.event.attendance_requirement
+
     class Meta:
         model = EventSchedule
-        fields = ["id", "event", "occurrence_start", "occurrence_end", "is_cancelled"]
-        read_only_fields = ["id"]
+        fields = ["id", "event", "occurrence_start", "occurrence_end", "is_cancelled", "attendance_requirement"]
+        read_only_fields = ["id", "attendance_requirement"]
 
 
 class EventSerializer(ScopedFKValidationMixin, serializers.ModelSerializer):
@@ -47,6 +58,7 @@ class EventSerializer(ScopedFKValidationMixin, serializers.ModelSerializer):
         fields = [
             "id", "branch", "event_type", "event_type_name", "location", "location_name", "venue_name", "title", "description",
             "start_time", "end_time", "frequency", "recurrence_end_date",
+            "attendance_requirement",
             "is_public", "requires_registration", "capacity", "registration_deadline",
             "schedules", "registration_count", "created_at", "updated_at",
         ]

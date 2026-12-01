@@ -318,7 +318,11 @@ class TestAttendanceAnalytics:
         session = AttendanceSession.objects.create(
             branch=branch,
             label="Test Session",
+            is_open=False,
+            state="CLOSED",
             opened_at=timezone.now(),
+            window_closes_at=timezone.now(),
+            closed_at=timezone.now(),
         )
         
         # 6 out of 10 members attended

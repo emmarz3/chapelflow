@@ -3,6 +3,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from common.constants.attendance import AttendanceRequirement
+
 
 class AttendanceMethod(models.TextChoices):
     QR_CODE = "QR_CODE", "QR Code"
@@ -84,6 +86,13 @@ class AttendanceSession(models.Model):
         "events.EventSchedule", null=True, blank=True, on_delete=models.SET_NULL, related_name="attendance_sessions"
     )
     label = models.CharField(max_length=255, blank=True)
+    attendance_requirement = models.CharField(
+        max_length=10,
+        choices=AttendanceRequirement.choices,
+        default=AttendanceRequirement.REQUIRED,
+        db_index=True,
+        help_text="REQUIRED sessions affect official attendance; OPTIONAL sessions record participation only.",
+    )
     venue = models.CharField(max_length=120, blank=True)
     opened_at = models.DateTimeField(auto_now_add=True)
     closed_at = models.DateTimeField(null=True, blank=True)

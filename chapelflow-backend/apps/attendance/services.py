@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.conf import settings
 from django.core import signing
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
@@ -258,7 +258,10 @@ def get_or_open_session(branch, event_schedule=None, label=""):
     if event_schedule is not None:
         session, _ = AttendanceSession.objects.get_or_create(
             branch=branch, event_schedule=event_schedule, is_open=True,
-            defaults={"label": label},
+            defaults={
+                "label": label,
+                "attendance_requirement": event_schedule.event.attendance_requirement,
+            },
         )
         return session
     return AttendanceSession.objects.create(branch=branch, label=label)
@@ -432,6 +435,7 @@ def attendance_analytics(queryset, *, days=90):
     recent = queryset.filter(
         checked_in_at__gte=since,
         session__exclude_from_member_stats=False,
+        status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
     )
 
     # Trend: count per calendar day (heatmap-ready: day -> count).
@@ -440,15 +444,17 @@ def attendance_analytics(queryset, *, days=90):
         trend[checked_in_at.date().isoformat()] += 1
 
     member_ids_present = set(recent.exclude(member__isnull=True).values_list("member_id", flat=True))
+    required_recent = recent.filter(session__attendance_requirement="REQUIRED")
+    voluntary_recent = recent.filter(session__attendance_requirement="OPTIONAL")
 
-    # No-show rate: CONFIRMED registrations for schedules whose sessions
-    # fall inside the same window, cross-referenced against actual
-    # check-ins for that same session.
+    # No-show rate is a compliance measure, so only REQUIRED sessions
+    # participate. Voluntary registrations must never be reported as missed.
     registrations = EventRegistration.objects.filter(
         status=EventRegistrationStatus.CONFIRMED,
         schedule__occurrence_start__gte=since,
         schedule__attendance_sessions__isnull=False,
         schedule__attendance_sessions__exclude_from_member_stats=False,
+        schedule__attendance_sessions__attendance_requirement="REQUIRED",
     ).select_related("schedule").distinct()
 
     total_registered = 0
@@ -457,7 +463,10 @@ def attendance_analytics(queryset, *, days=90):
         recent.exclude(member__isnull=True).values_list("member_id", "session_id")
     )
     for reg in registrations:
-        for session in reg.schedule.attendance_sessions.filter(exclude_from_member_stats=False):
+        for session in reg.schedule.attendance_sessions.filter(
+            exclude_from_member_stats=False,
+            attendance_requirement="REQUIRED",
+        ):
             total_registered += 1
             if (reg.member_id, session.id) not in checked_in_member_session_pairs:
                 no_shows += 1
@@ -467,6 +476,10 @@ def attendance_analytics(queryset, *, days=90):
         "window_days": days,
         "total_check_ins": recent.count(),
         "unique_members_present": len(member_ids_present),
+        "required_check_ins": required_recent.count(),
+        "voluntary_check_ins": voluntary_recent.count(),
+        "unique_required_members": required_recent.exclude(member__isnull=True).values("member_id").distinct().count(),
+        "unique_voluntary_members": voluntary_recent.exclude(member__isnull=True).values("member_id").distinct().count(),
         "daily_trend": dict(sorted(trend.items())),
         "no_show_rate": round(no_shows / total_registered * 100, 1) if total_registered else 0.0,
         "registrations_considered": total_registered,
@@ -478,10 +491,19 @@ def member_attendance_history(queryset, member_id):
     records = queryset.filter(
         member_id=member_id,
         session__exclude_from_member_stats=False,
-    ).select_related("session", "session__event_schedule").order_by("-checked_in_at")
+    ).filter(
+        models.Q(session__attendance_requirement="REQUIRED")
+        | models.Q(
+            session__attendance_requirement="OPTIONAL",
+            status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
+        )
+    ).select_related("session", "session__event_schedule", "session__event_schedule__event").order_by("-checked_in_at")
     return [
         {
             "id": str(r.id), "session_id": str(r.session_id), "method": r.method,
+            "attendance_requirement": r.session.attendance_requirement,
+            "title": r.session.label or (r.session.event_schedule.event.title if r.session.event_schedule_id else "Chapel service"),
+            "status": r.status,
             "checked_in_at": r.checked_in_at,
         }
         for r in records
@@ -557,7 +579,9 @@ def generate_absences_for_session(session: AttendanceSession):
     Only for event-linked sessions (session.event_schedule is not None).
     Creates AttendanceRecord with status=ABSENT for no-shows.
     """
-    if not session.event_schedule:
+    if not session.event_schedule or session.attendance_requirement == "OPTIONAL":
+        # Voluntary events preserve actual check-ins but never create no-show penalties,
+        # even when an older caller explicitly requests absence generation.
         return {"absences_created": 0}
     
     from apps.events.models import EventRegistration, EventRegistrationStatus
@@ -613,15 +637,33 @@ def detect_repeated_absence(member, threshold_weeks=3):
     - Fellowship leader reports
     """
     cutoff = timezone.now() - timedelta(weeks=threshold_weeks)
-    
-    # Check if member has ANY attendance in the threshold period
-    recent_attendance = AttendanceRecord.objects.filter(
+    now = timezone.now()
+
+    # Voluntary sessions are engagement opportunities, not evidence of
+    # compulsory attendance compliance. Do not raise attendance follow-up
+    # merely because there were no voluntary check-ins (or use them to mask
+    # missed required services).
+    from django.db import models
+    eligible_required_sessions = AttendanceSession.objects.filter(
+        branch=member.branch,
+        attendance_requirement="REQUIRED",
+        exclude_from_member_stats=False,
+    ).filter(
+        models.Q(state="CLOSED") | models.Q(is_open=False) | models.Q(window_closes_at__lte=now),
+        opened_at__gte=cutoff,
+    )
+    if not eligible_required_sessions.exists():
+        return False
+
+    recent_required_attendance = AttendanceRecord.objects.filter(
         member=member,
         checked_in_at__gte=cutoff,
+        session__attendance_requirement="REQUIRED",
         session__exclude_from_member_stats=False,
+        status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
     ).exists()
-    
-    return not recent_attendance
+
+    return not recent_required_attendance
 
 
 def create_attendance_follow_up(member):

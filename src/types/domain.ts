@@ -120,6 +120,7 @@ export interface AttendancePass {
     state?: "upcoming" | "open" | "paused" | "closed";
     opens_at?: string;
     closes_at?: string | null;
+    attendance_requirement?: "REQUIRED" | "OPTIONAL";
   } | null;
   token: string | null;
   imageDataUrl: string | null;
@@ -129,6 +130,8 @@ export interface AttendancePass {
     attended_services: number;
     missed_services: number;
     percentage: number | null;
+    voluntary_sessions_attended?: number;
+    total_recorded_participation?: number;
   };
 }
 
@@ -143,6 +146,7 @@ export interface EventSummary {
   registered: number;
   capacity: number;
   visibility: "public" | "private";
+  attendance_requirement?: "REQUIRED" | "OPTIONAL";
 }
 
 export interface Metric {

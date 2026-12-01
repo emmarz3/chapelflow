@@ -23,7 +23,11 @@ def attendance_report(branch, filters):
         qs = qs.filter(checked_in_at__lte=filters["date_to"])
     if filters.get("event_id"):
         qs = qs.filter(session__event_schedule__event_id=filters["event_id"])
-    return qs.values("session__id", "method").annotate(count=Count("id"))
+    if filters.get("attendance_requirement") in {"REQUIRED", "OPTIONAL"}:
+        qs = qs.filter(session__attendance_requirement=filters["attendance_requirement"])
+    return qs.values(
+        "session__id", "session__label", "session__attendance_requirement", "method", "status",
+    ).annotate(count=Count("id"))
 
 
 def giving_report(branch, filters):
@@ -40,41 +44,47 @@ def giving_report(branch, filters):
 
 def events_report(branch, filters):
     """
-    Phase 15: Events report generator.
-    
-    Generates report on events with attendance statistics:
-    - Event name, date, type
-    - Total attendance count
-    - Unique attendees
-    - Event category breakdown
-    
-    Filters:
-    - date_from/date_to: Filter by event date
-    - event_type: Filter by event type
-    - category_id: Filter by event category
+    Summarize event attendance using the saved classification of each
+    occurrence's attendance session. Actual check-ins are split between
+    compulsory compliance and voluntary participation.
     """
     from apps.events.models import Event
-    from apps.attendance.models import AttendanceSession
     from django.db.models import Q
-    
+
     qs = Event.objects.filter(branch=branch)
-    
-    # Apply filters
+
     if filters.get("date_from"):
-        qs = qs.filter(schedules__start_time__gte=filters["date_from"])
+        qs = qs.filter(schedules__occurrence_start__gte=filters["date_from"])
     if filters.get("date_to"):
-        qs = qs.filter(schedules__start_time__lte=filters["date_to"])
+        qs = qs.filter(schedules__occurrence_start__lte=filters["date_to"])
     if filters.get("event_type"):
         qs = qs.filter(event_type=filters["event_type"])
-    if filters.get("category_id"):
-        qs = qs.filter(category_id=filters["category_id"])
-    
-    # Aggregate attendance data
+
     return qs.values(
-        "id", "name", "event_type", "category__name"
+        "id", "title", "event_type__name", "attendance_requirement"
     ).annotate(
         total_schedules=Count("schedules", distinct=True),
-        total_attendance=Count("schedules__attendance_sessions__records", distinct=True)
+        total_attendance=Count(
+            "schedules__attendance_sessions__records",
+            filter=Q(schedules__attendance_sessions__records__status__in=["PRESENT", "LATE"]),
+            distinct=True,
+        ),
+        compulsory_check_ins=Count(
+            "schedules__attendance_sessions__records",
+            filter=Q(
+                schedules__attendance_sessions__attendance_requirement="REQUIRED",
+                schedules__attendance_sessions__records__status__in=["PRESENT", "LATE"],
+            ),
+            distinct=True,
+        ),
+        voluntary_participation=Count(
+            "schedules__attendance_sessions__records",
+            filter=Q(
+                schedules__attendance_sessions__attendance_requirement="OPTIONAL",
+                schedules__attendance_sessions__records__status__in=["PRESENT", "LATE"],
+            ),
+            distinct=True,
+        ),
     )
 
 

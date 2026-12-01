@@ -23,6 +23,23 @@ class AttendanceSessionSerializer(ScopedFKValidationMixin, serializers.ModelSeri
         closes = attrs.get("window_closes_at", getattr(self.instance, "window_closes_at", None))
         if opens and closes and closes <= opens:
             raise serializers.ValidationError({"window_closes_at": "Closing time must be after opening time."})
+
+        if self.instance is not None:
+            next_requirement = attrs.get(
+                "attendance_requirement", self.instance.attendance_requirement,
+            )
+            if next_requirement != self.instance.attendance_requirement:
+                # A session is the historical source of truth. Once it has
+                # check-ins or has closed, only the event default for future
+                # sessions may change.
+                if self.instance.records.exists() or not self.instance.is_open:
+                    raise serializers.ValidationError({
+                        "attendance_requirement": (
+                            "The attendance expectation cannot be changed after check-ins "
+                            "exist or after the session has closed. Update the event default "
+                            "for future sessions instead."
+                        )
+                    })
         return attrs
 
     class Meta:
@@ -30,6 +47,7 @@ class AttendanceSessionSerializer(ScopedFKValidationMixin, serializers.ModelSeri
         fields = [
             "id", "branch", "event_schedule", "label", "venue", "opened_at",
             "closed_at", "is_open", "state", "window_opens_at", "window_closes_at", "record_count",
+            "attendance_requirement",
             "exclude_from_member_stats", "member_stats_excluded_at",
             "member_stats_exclusion_reason",
         ]
