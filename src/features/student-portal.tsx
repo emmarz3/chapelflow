@@ -34,15 +34,26 @@ function displayDate(value?: string | null) {
     : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 }
 
+// The server can change a service's reporting status for every student.
+// Refresh these read-only summaries periodically so already-open student
+// dashboards do not keep displaying the pre-reset attendance totals.
+const attendanceRefreshOptions = {
+  refetchInterval: 30_000,
+  refetchIntervalInBackground: false,
+  refetchOnWindowFocus: true,
+};
+
 export function StudentDashboardPage() {
   const { user } = useAuth();
   const pass = useQuery({
     queryKey: ["attendance-pass"],
     queryFn: async () => (await attendanceService.pass()).data,
+    ...attendanceRefreshOptions,
   });
   const history = useQuery({
     queryKey: ["attendance-history", "me"],
     queryFn: async () => (await attendanceService.history()).data,
+    ...attendanceRefreshOptions,
   });
   const events = useQuery({
     queryKey: ["student-events"],
@@ -198,7 +209,11 @@ function CommunityCard({ label, name, unread }: { label: string; name: string; u
 }
 
 export function StudentAttendanceHistoryPage() {
-  const history = useQuery({ queryKey: ["attendance-history", "me"], queryFn: async () => (await attendanceService.history()).data });
+  const history = useQuery({
+    queryKey: ["attendance-history", "me"],
+    queryFn: async () => (await attendanceService.history()).data,
+    ...attendanceRefreshOptions,
+  });
   if (history.isPending) return <LoadingState label="Loading your attendance history" />;
   if (history.isError) return <ErrorState description={history.error.message} onRetry={() => void history.refetch()} />;
   return <><PageHeader eyebrow="Personal record" title="My attendance" description="This is your private chapel-service attendance history." /><section className="panel student-history-panel">{history.data.length ? history.data.map((record) => <article key={`${record.recorded_at}-${record.title}`}><CheckCircle2 /><div><strong>{record.title}</strong><small>{displayDate(record.recorded_at)}</small></div><Badge tone="success">{record.status}</Badge></article>) : <p className="empty-copy">You have no completed attendance records yet.</p>}</section></>;
