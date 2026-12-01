@@ -917,6 +917,7 @@ export const attendanceService = {
       ? Promise.resolve({ data: demoAttendanceHistory })
       : api.get<{
           data: {
+            session_id?: string;
             title: string;
             date: string;
             recorded_at: string;
