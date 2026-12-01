@@ -681,3 +681,65 @@ class TestPastoralCaseMemberMerge:
         # After merge:
         # case1.member should == member_a
         # duplicate_member should be marked as merged/inactive
+
+
+@pytest.mark.django_db
+def test_optional_checkin_does_not_reset_pastoral_compulsory_absence_clock(
+    branch_a, member_a, settings
+):
+    from datetime import timedelta
+
+    from apps.attendance.models import (
+        AttendanceMethod,
+        AttendanceRecord,
+        AttendanceRequirement,
+        AttendanceSession,
+        AttendanceSessionState,
+        AttendanceStatus,
+    )
+    from apps.members.models import MembershipStatus
+    from apps.pastoral.tasks import flag_members_with_prolonged_absence
+
+    settings.PASTORAL_ABSENCE_THRESHOLD_DAYS = 42
+    member_a.membership_status = MembershipStatus.ACTIVE
+    member_a.save(update_fields=["membership_status"])
+
+    now = timezone.now()
+    last_required_service = now - timedelta(days=60)
+    required_session = AttendanceSession.objects.create(
+        branch=branch_a,
+        label="Compulsory Sunday service",
+        attendance_requirement=AttendanceRequirement.REQUIRED,
+        is_open=False,
+        state=AttendanceSessionState.CLOSED,
+        closed_at=last_required_service,
+    )
+    optional_session = AttendanceSession.objects.create(
+        branch=branch_a,
+        label="Voluntary midweek chapel",
+        attendance_requirement=AttendanceRequirement.OPTIONAL,
+        is_open=False,
+        state=AttendanceSessionState.CLOSED,
+        closed_at=now,
+    )
+    AttendanceRecord.objects.create(
+        session=required_session,
+        member=member_a,
+        method=AttendanceMethod.MANUAL,
+        status=AttendanceStatus.PRESENT,
+        checked_in_at=last_required_service,
+    )
+    AttendanceRecord.objects.create(
+        session=optional_session,
+        member=member_a,
+        method=AttendanceMethod.MANUAL,
+        status=AttendanceStatus.PRESENT,
+        checked_in_at=now,
+    )
+
+    result = flag_members_with_prolonged_absence()
+
+    assert result["cases_created"] == 1
+    case = PastoralCase.objects.get(member=member_a, category="ATTENDANCE_FOLLOW_UP")
+    assert last_required_service.date().isoformat() in case.summary
+    assert "compulsory attendance" in case.summary.lower()
