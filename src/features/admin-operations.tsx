@@ -125,16 +125,30 @@ export function AdminOperationsPage() {
     },
   });
   const setMemberStatsExclusion = useMutation({
-    mutationFn: ({ id, excluded, reason }: { id: string; excluded: boolean; reason: string }) =>
-      adminAttendanceService.setMemberStatsExclusion(id, excluded, reason),
+    mutationFn: async ({ id, excluded, reason }: { id: string; excluded: boolean; reason: string }) => {
+      const response = await adminAttendanceService.setMemberStatsExclusion(id, excluded, reason);
+      if (response.data.exclude_from_member_stats !== excluded) {
+        throw new Error("The server did not confirm the attendance reset. Refresh the page and try again.");
+      }
+      return response;
+    },
     onSuccess: (_response, variables) => {
       setStatsResetTarget(null);
       setStatsResetReason("");
       refreshAttendance();
+      void client.invalidateQueries({ queryKey: ["attendance-pass"] });
+      void client.invalidateQueries({ queryKey: ["attendance-history"] });
+      void client.invalidateQueries({ queryKey: ["dashboard"] });
       toast(
         variables.excluded
-          ? "This service has been removed from every student's attendance totals."
-          : "This service has been restored to attendance totals.",
+          ? "Reset completed. Student attendance summaries will refresh automatically."
+          : "Attendance totals restored for students.",
+      );
+    },
+    onError: (error) => {
+      toast(
+        error instanceof Error ? error.message : "Attendance reset failed. Please try again.",
+        "error",
       );
     },
   });
@@ -532,11 +546,11 @@ export function AdminOperationsPage() {
               Cancel
             </Button>
             <Button
-              type="button"
+              type="submit"
+              form="attendance-stats-reset-form"
               variant={statsResetTarget?.exclude_from_member_stats ? "primary" : "danger"}
               loading={setMemberStatsExclusion.isPending}
               disabled={!statsResetTarget || statsResetReason.trim().length < 8 || statsResetReason.trim().length > 500}
-              onClick={submitMemberStatsExclusion}
             >
               {statsResetTarget?.exclude_from_member_stats ? "Restore for everyone" : "Confirm reset for everyone"}
             </Button>
