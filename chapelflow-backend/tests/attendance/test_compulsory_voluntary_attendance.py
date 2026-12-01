@@ -834,3 +834,24 @@ def test_member_history_shows_optional_nonattendance_without_creating_absence(
         session=missed_optional,
         member=member_in_branch_a,
     ).exists()
+
+
+@pytest.mark.django_db
+def test_event_schedule_api_keeps_saved_session_requirement_after_event_default_changes(branch_a):
+    from apps.attendance.services import get_or_open_session
+    from apps.events.models import Event
+    from apps.events.serializers import EventScheduleSerializer
+
+    event, schedule = _make_event(branch_a, requirement=AttendanceRequirement.OPTIONAL)
+    session = get_or_open_session(
+        branch_a,
+        event_schedule=schedule,
+        label="Voluntary Wednesday Chapel",
+    )
+    assert session.attendance_requirement == AttendanceRequirement.OPTIONAL
+
+    event.attendance_requirement = AttendanceRequirement.REQUIRED
+    event.save(update_fields=["attendance_requirement"])
+    schedule.refresh_from_db()
+
+    assert EventScheduleSerializer(schedule).data["attendance_requirement"] == "OPTIONAL"
