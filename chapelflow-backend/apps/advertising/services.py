@@ -25,6 +25,10 @@ FOUNDING_OFFER_LIMIT = 10
 logger = logging.getLogger(__name__)
 
 
+class AdsTransactionNotFoundError(PaymentProviderError):
+    """A prior checkout reference does not exist in the advertising Paystack account."""
+
+
 def ads_paystack_request(path: str, *, method: str = 'GET', payload: dict | None = None) -> dict:
     """Use the Super Admin-owned Paystack account, isolated from Chapel giving."""
     secret = settings.ADS_PAYSTACK_SECRET_KEY
@@ -57,6 +61,10 @@ def ads_paystack_request(path: str, *, method: str = 'GET', payload: dict | None
         except (ValueError, UnicodeError, OSError):
             error_code = ''
         logger.warning('ads_paystack_request_failed path=%s status=%s code=%s', path, exc.code, error_code)
+        if exc.code == 404 and path.startswith('/transaction/verify/'):
+            raise AdsTransactionNotFoundError(
+                'The previous advertising checkout reference was not found in the Super Admin Paystack account.'
+            ) from exc
         if exc.code == 401:
             message = 'Paystack rejected the advertising payment credentials. Ask the Super Admin to check the advertising secret key in Railway.'
         elif error_code == 'duplicate_reference':
