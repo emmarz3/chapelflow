@@ -13,6 +13,9 @@ from .models import InstitutionalAccountControl, Permission, RolePermission, Use
 from .institutional_offices import INSTITUTIONAL_OFFICES, DEFAULT_OFFICES_BY_ROLE
 
 
+MAX_ACTIVE_ATTENDANCE_USHERS = 7
+
+
 class UserPublicSerializer(serializers.ModelSerializer):
     photo_url = serializers.SerializerMethodField()
     effective_permissions = serializers.SerializerMethodField()
@@ -179,8 +182,8 @@ class InstitutionalAccountSerializer(serializers.ModelSerializer):
                 # A migration-created singleton makes the count+create critical section lockable.
                 control, _ = InstitutionalAccountControl.objects.get_or_create(singleton=1)
                 InstitutionalAccountControl.objects.select_for_update().get(pk=control.pk)
-                if User.objects.filter(role="ATTENDANCE_USHER", is_active=True).count() >= 2:
-                    raise serializers.ValidationError({"role": ["Only two active Attendance Usher accounts are allowed."]})
+                if User.objects.filter(role="ATTENDANCE_USHER", is_active=True).count() >= MAX_ACTIVE_ATTENDANCE_USHERS:
+                    raise serializers.ValidationError({"role": [f"Only {MAX_ACTIVE_ATTENDANCE_USHERS} active Attendance Usher accounts are allowed."]})
             account = User(**validated_data, created_by=request.user)
             account.set_password(password)
             account.save()
@@ -197,8 +200,8 @@ class InstitutionalAccountSerializer(serializers.ModelSerializer):
             if target_role == "ATTENDANCE_USHER" and target_active:
                 control, _ = InstitutionalAccountControl.objects.get_or_create(singleton=1)
                 InstitutionalAccountControl.objects.select_for_update().get(pk=control.pk)
-                if User.objects.filter(role="ATTENDANCE_USHER", is_active=True).exclude(pk=instance.pk).count() >= 2:
-                    raise serializers.ValidationError({"role": ["Only two active Attendance Usher accounts are allowed."]})
+                if User.objects.filter(role="ATTENDANCE_USHER", is_active=True).exclude(pk=instance.pk).count() >= MAX_ACTIVE_ATTENDANCE_USHERS:
+                    raise serializers.ValidationError({"role": [f"Only {MAX_ACTIVE_ATTENDANCE_USHERS} active Attendance Usher accounts are allowed."]})
             for field, value in validated_data.items():
                 setattr(instance, field, value)
             if password:
