@@ -103,7 +103,7 @@ export function InstitutionalAccountsPage() {
     queryKey: ["admin-account-directory", page, search],
     queryFn: async () => (await adminAccountService.list(page, search)).data,
   });
-  const activeAttendanceUsherCount = accounts.data.filter(
+  const activeAttendanceUsherCount = (accounts.data ?? []).filter(
     (account) => account.role === "ATTENDANCE_USHER" && account.is_active,
   ).length;
   const remainingAttendanceUsherSlots = Math.max(
