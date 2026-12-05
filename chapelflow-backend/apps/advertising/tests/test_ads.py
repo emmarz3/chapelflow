@@ -17,7 +17,10 @@ from PIL import Image
 from apps.accounts.models import User
 from apps.advertising.models import AdSubscriptionProgram, AdvertisingSettings, Campaign, AdPayment
 from apps.notifications.models import Notification, NotificationChannel, NotificationStatus
-from apps.advertising.services import FOUNDING_FIRST_MONTH_KOBO, PRICES, activate_payment, ads_paystack_request
+from apps.advertising.services import (
+    AdsTransactionNotFoundError, FOUNDING_FIRST_MONTH_KOBO, PRICES,
+    activate_payment, ads_paystack_request,
+)
 
 
 from apps.members.models import Member
@@ -599,7 +602,9 @@ def test_checkout_generates_a_fresh_reference_when_previous_attempt_exists(users
     client = APIClient()
     client.force_authenticate(owner)
 
-    def initialize_checkout(*args, **kwargs):
+    def verify_then_initialize(path, **kwargs):
+        if path == '/transaction/verify/ad-previous-attempt':
+            return {'status': 'abandoned', 'reference': 'ad-previous-attempt'}
         reference = kwargs['payload']['reference']
         return {
             'reference': reference,
@@ -607,12 +612,14 @@ def test_checkout_generates_a_fresh_reference_when_previous_attempt_exists(users
         }
 
     with patch('apps.advertising.views.plan_code', return_value='PLN_CAMPUS_TEST'), patch(
-        'apps.advertising.views.ads_paystack_request', side_effect=initialize_checkout,
+        'apps.advertising.views.ads_paystack_request', side_effect=verify_then_initialize,
     ) as paystack:
         response = client.post(f'/api/v1/ads/{campaign.pk}/checkout/')
 
     assert response.status_code == 200, response.data
-    payload = paystack.call_args.kwargs['payload']
+    assert paystack.call_args_list[0].args[0] == '/transaction/verify/ad-previous-attempt'
+    assert paystack.call_args_list[1].args[0] == '/transaction/initialize'
+    payload = paystack.call_args_list[1].kwargs['payload']
     assert payload['reference'] != 'ad-previous-attempt'
     assert payload['reference'].startswith('ad-')
     campaign.refresh_from_db()
@@ -680,3 +687,117 @@ def test_ads_paystack_duplicate_reference_returns_a_specific_retry_message():
                 method='POST',
                 payload={'email': 'brand@example.com', 'amount': 350000, 'reference': 'ad-used'},
             )
+
+
+
+@pytest.mark.django_db
+@override_settings(ADS_PAYSTACK_SECRET_KEY='sk_test_example', ADS_POLICY_APPROVED=True)
+def test_checkout_reconciles_previous_success_without_starting_another_charge(users):
+    owner, _, _ = users
+    campaign = Campaign.objects.create(
+        owner=owner, brand_name='Campus Studio', description='Fashion', ad_category='Fashion',
+        image_url='https://example.com/ad.jpg', destination_url='https://example.com',
+        contact_email=owner.email, plan='CAMPUS', applicant_community='STUDENT',
+        status=Campaign.Status.APPROVED, reference='ad-prior-success',
+    )
+    client = APIClient()
+    client.force_authenticate(owner)
+
+    with patch('apps.advertising.views.ads_paystack_request', return_value={
+        'reference': 'ad-prior-success',
+        'amount': PRICES['CAMPUS'],
+        'currency': 'NGN',
+        'status': 'success',
+        'subscription': {'subscription_code': 'SUB_prior_success'},
+    }) as paystack:
+        response = client.post(f'/api/v1/ads/{campaign.pk}/checkout/')
+
+    assert response.status_code == 200, response.data
+    assert response.data['payment_confirmed'] is True
+    assert 'checkout_url' not in response.data
+    assert paystack.call_count == 1
+    assert paystack.call_args.args[0] == '/transaction/verify/ad-prior-success'
+    campaign.refresh_from_db()
+    assert campaign.status == Campaign.Status.ACTIVE
+    assert campaign.subscription_code == 'SUB_prior_success'
+    assert AdPayment.objects.filter(campaign=campaign, reference='ad-prior-success').exists()
+
+
+@pytest.mark.django_db
+@override_settings(ADS_PAYSTACK_SECRET_KEY='sk_test_example', ADS_POLICY_APPROVED=True)
+def test_checkout_does_not_start_a_second_charge_while_previous_attempt_is_pending(users):
+    owner, _, _ = users
+    campaign = Campaign.objects.create(
+        owner=owner, brand_name='Campus Studio', description='Fashion', ad_category='Fashion',
+        image_url='https://example.com/ad.jpg', destination_url='https://example.com',
+        contact_email=owner.email, plan='CAMPUS', applicant_community='STUDENT',
+        status=Campaign.Status.APPROVED, reference='ad-prior-pending',
+    )
+    client = APIClient()
+    client.force_authenticate(owner)
+
+    with patch('apps.advertising.views.ads_paystack_request', return_value={
+        'reference': 'ad-prior-pending',
+        'status': 'pending',
+    }) as paystack:
+        response = client.post(f'/api/v1/ads/{campaign.pk}/checkout/')
+
+    assert response.status_code == 409, response.data
+    assert 'Do not start another payment' in response.data['message']
+    paystack.assert_called_once_with('/transaction/verify/ad-prior-pending')
+
+
+@pytest.mark.django_db
+@override_settings(ADS_PAYSTACK_SECRET_KEY='sk_test_example', ADS_POLICY_APPROVED=True)
+def test_checkout_persists_reference_before_paystack_initialize_can_time_out(users):
+    owner, _, _ = users
+    campaign = Campaign.objects.create(
+        owner=owner, brand_name='Campus Studio', description='Fashion', ad_category='Fashion',
+        image_url='https://example.com/ad.jpg', destination_url='https://example.com',
+        contact_email=owner.email, plan='CAMPUS', applicant_community='STUDENT',
+        status=Campaign.Status.APPROVED,
+    )
+    client = APIClient()
+    client.force_authenticate(owner)
+
+    with patch('apps.advertising.views.plan_code', return_value='PLN_CAMPUS_TEST'), patch(
+        'apps.advertising.views.ads_paystack_request',
+        side_effect=PaymentProviderError('Paystack initialization timed out after request dispatch'),
+    ):
+        failed = client.post(f'/api/v1/ads/{campaign.pk}/checkout/')
+
+    assert failed.status_code == 502
+    campaign.refresh_from_db()
+    saved_reference = campaign.reference
+    assert saved_reference and saved_reference.startswith('ad-')
+
+    def verify_then_initialize(path, **kwargs):
+        if path == f'/transaction/verify/{saved_reference}':
+            return {'reference': saved_reference, 'status': 'abandoned'}
+        reference = kwargs['payload']['reference']
+        return {
+            'reference': reference,
+            'authorization_url': f'https://checkout.paystack.com/{reference}',
+        }
+
+    with patch('apps.advertising.views.plan_code', return_value='PLN_CAMPUS_TEST'), patch(
+        'apps.advertising.views.ads_paystack_request', side_effect=verify_then_initialize,
+    ) as paystack:
+        retried = client.post(f'/api/v1/ads/{campaign.pk}/checkout/')
+
+    assert retried.status_code == 200, retried.data
+    assert paystack.call_args_list[0].args[0] == f'/transaction/verify/{saved_reference}'
+    assert paystack.call_args_list[1].args[0] == '/transaction/initialize'
+    assert paystack.call_args_list[1].kwargs['payload']['reference'] != saved_reference
+
+
+
+@override_settings(ADS_PAYSTACK_SECRET_KEY='sk_test_example')
+def test_ads_paystack_unknown_previous_transaction_reference_is_distinguished():
+    error = HTTPError(
+        'https://api.paystack.co/transaction/verify/ad-missing',
+        404, 'transaction not found', {}, BytesIO(b'{"status":false,"code":"not_found"}'),
+    )
+    with patch('urllib.request.urlopen', side_effect=error):
+        with pytest.raises(AdsTransactionNotFoundError):
+            ads_paystack_request('/transaction/verify/ad-missing')
