@@ -104,6 +104,29 @@ describe("institutional account provisioning", () => {
     await waitFor(() => expect(vi.mocked(institutionalAccountService.remove).mock.calls[0]?.[0]).toBe("leader-1"));
   });
 
+  it("shows the seven-account Attendance Usher capacity and blocks creation when full", async () => {
+    const user = userEvent.setup();
+    vi.mocked(institutionalAccountService.list).mockResolvedValue({
+      data: Array.from({ length: 7 }, (_, index) => ({
+        id: `usher-${index + 1}`,
+        first_name: "Usher",
+        last_name: String(index + 1),
+        email: `usher${index + 1}@example.edu`,
+        role: "ATTENDANCE_USHER",
+        is_active: true,
+      })),
+    });
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Create account" }));
+    await user.selectOptions(screen.getByLabelText("Role"), "ATTENDANCE_USHER");
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Active Attendance Usher accounts: 7 of 7. The active account limit has been reached.",
+    );
+    expect(screen.getByRole("button", { name: "Create securely" })).toBeDisabled();
+  });
+
   it.each([
     ["CHAPLAIN", undefined],
     ["STUDENT_CHAPLAIN", undefined],

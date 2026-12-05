@@ -26,9 +26,9 @@ class SuperAdminAccountTests(TestCase):
             first_name="Admin", last_name="One",
         )
 
-    def test_only_two_active_usher_accounts_can_be_provisioned(self):
+    def test_only_seven_active_usher_accounts_can_be_provisioned(self):
         request = SimpleNamespace(user=self.admin)
-        for number in (1, 2):
+        for number in range(1, 8):
             serializer = InstitutionalAccountSerializer(
                 data={
                     "email": f"usher{number}@example.edu", "first_name": "Usher", "last_name": str(number),
@@ -38,16 +38,87 @@ class SuperAdminAccountTests(TestCase):
             )
             self.assertTrue(serializer.is_valid(), serializer.errors)
             serializer.save()
-        third = InstitutionalAccountSerializer(
+
+        self.assertEqual(User.objects.filter(role="ATTENDANCE_USHER", is_active=True).count(), 7)
+
+        eighth = InstitutionalAccountSerializer(
             data={
-                "email": "usher3@example.edu", "first_name": "Usher", "last_name": "Three",
+                "email": "usher8@example.edu", "first_name": "Usher", "last_name": "Eight",
                 "password": "An-appropriately-long-test-password-123", "role": "ATTENDANCE_USHER",
             },
             context={"request": request},
         )
-        self.assertTrue(third.is_valid(), third.errors)
-        with self.assertRaises(serializers.ValidationError):
-            third.save()
+        self.assertTrue(eighth.is_valid(), eighth.errors)
+        with self.assertRaises(serializers.ValidationError) as raised:
+            eighth.save()
+        self.assertIn("Only 7 active Attendance Usher accounts are allowed.", str(raised.exception))
+
+    def test_inactive_usher_does_not_consume_one_of_seven_active_slots(self):
+        request = SimpleNamespace(user=self.admin)
+        for number in range(1, 8):
+            serializer = InstitutionalAccountSerializer(
+                data={
+                    "email": f"usher{number}@example.edu", "first_name": "Usher", "last_name": str(number),
+                    "password": "An-appropriately-long-test-password-123", "role": "ATTENDANCE_USHER",
+                },
+                context={"request": request},
+            )
+            self.assertTrue(serializer.is_valid(), serializer.errors)
+            serializer.save()
+
+        first_usher = User.objects.get(email="usher1@example.edu")
+        disable = InstitutionalAccountSerializer(
+            first_usher,
+            data={"is_active": False},
+            partial=True,
+            context={"request": request},
+        )
+        self.assertTrue(disable.is_valid(), disable.errors)
+        disable.save()
+
+        replacement = InstitutionalAccountSerializer(
+            data={
+                "email": "usher8@example.edu", "first_name": "Usher", "last_name": "Eight",
+                "password": "An-appropriately-long-test-password-123", "role": "ATTENDANCE_USHER",
+            },
+            context={"request": request},
+        )
+        self.assertTrue(replacement.is_valid(), replacement.errors)
+        replacement.save()
+        self.assertEqual(User.objects.filter(role="ATTENDANCE_USHER", is_active=True).count(), 7)
+
+    def test_reactivating_usher_is_blocked_when_seven_other_active_ushers_exist(self):
+        request = SimpleNamespace(user=self.admin)
+        for number in range(1, 8):
+            serializer = InstitutionalAccountSerializer(
+                data={
+                    "email": f"usher{number}@example.edu", "first_name": "Usher", "last_name": str(number),
+                    "password": "An-appropriately-long-test-password-123", "role": "ATTENDANCE_USHER",
+                },
+                context={"request": request},
+            )
+            self.assertTrue(serializer.is_valid(), serializer.errors)
+            serializer.save()
+
+        inactive = User.objects.create_user(
+            email="inactive-usher@example.edu",
+            password="An-appropriately-long-test-password-123",
+            first_name="Inactive",
+            last_name="Usher",
+            role="ATTENDANCE_USHER",
+            branch=self.branch,
+            is_active=False,
+        )
+        reactivate = InstitutionalAccountSerializer(
+            inactive,
+            data={"is_active": True},
+            partial=True,
+            context={"request": request},
+        )
+        self.assertTrue(reactivate.is_valid(), reactivate.errors)
+        with self.assertRaises(serializers.ValidationError) as raised:
+            reactivate.save()
+        self.assertIn("Only 7 active Attendance Usher accounts are allowed.", str(raised.exception))
 
     def test_bootstrap_is_idempotent_and_refuses_a_conflicting_identity(self):
         # The existing test admin establishes the single-admin condition.

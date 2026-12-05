@@ -30,6 +30,8 @@ const roles = [
 
 type InstitutionalRole = (typeof roles)[number][0];
 
+const MAX_ACTIVE_ATTENDANCE_USHERS = 7;
+
 // Official office titles are distinct from permissions and Chapel group identities.
 // No incumbent names are stored in this catalog.
 const offices: ReadonlyArray<{
@@ -101,6 +103,13 @@ export function InstitutionalAccountsPage() {
     queryKey: ["admin-account-directory", page, search],
     queryFn: async () => (await adminAccountService.list(page, search)).data,
   });
+  const activeAttendanceUsherCount = (accounts.data ?? []).filter(
+    (account) => account.role === "ATTENDANCE_USHER" && account.is_active,
+  ).length;
+  const remainingAttendanceUsherSlots = Math.max(
+    0,
+    MAX_ACTIVE_ATTENDANCE_USHERS - activeAttendanceUsherCount,
+  );
   const selectedOfficeDetails = offices.find((office) => office.code === selectedOffice);
   const fixedUnit = selectedOfficeDetails?.unit;
   const groupType = roleGroupType(selectedRole);
@@ -311,6 +320,14 @@ export function InstitutionalAccountsPage() {
                 {validationMessage(create.error, "role")}
               </small>
             )}
+            {selectedRole === "ATTENDANCE_USHER" && (
+              <small role="status">
+                Active Attendance Usher accounts: {activeAttendanceUsherCount} of {MAX_ACTIVE_ATTENDANCE_USHERS}.{" "}
+                {remainingAttendanceUsherSlots > 0
+                  ? `${remainingAttendanceUsherSlots} slot${remainingAttendanceUsherSlots === 1 ? "" : "s"} available.`
+                  : "The active account limit has been reached."}
+              </small>
+            )}
           </label>
           {selectedRole !== "FELLOWSHIP_LEADER" && <label className="field">
             <span>Leadership office</span>
@@ -379,7 +396,14 @@ export function InstitutionalAccountsPage() {
             )}
           </label>}
           <div>
-            <Button type="submit" loading={create.isPending || preparingGroup}>
+            <Button
+              type="submit"
+              loading={create.isPending || preparingGroup}
+              disabled={
+                selectedRole === "ATTENDANCE_USHER" &&
+                activeAttendanceUsherCount >= MAX_ACTIVE_ATTENDANCE_USHERS
+              }
+            >
               Create securely
             </Button>
             {create.isError && (
