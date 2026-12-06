@@ -860,6 +860,13 @@ export function RegisterPage() {
   );
 }
 
+const SUPPORT_WHATSAPP_MESSAGE =
+  "Hello ChapelFlow Support, I need assistance with ChapelFlow. Please let me know how you can help. Thank you.";
+
+function supportWhatsAppLink(phoneNumber: string) {
+  return `https://wa.me/${phoneNumber}?text=${encodeURIComponent(SUPPORT_WHATSAPP_MESSAGE)}`;
+}
+
 export function ForgotPasswordPage() {
   return (
     <div className="auth-card">
@@ -870,21 +877,32 @@ export function ForgotPasswordPage() {
         <p className="eyebrow">Account recovery</p>
         <h1>Contact ChapelFlow Support</h1>
         <p>
-          To reset your password, contact Emmanuel or Damilare using the
-          numbers below. They will help you recover access to your account.
+          For password recovery or any other ChapelFlow issue, contact
+          Emmanuel or Damilare on WhatsApp. A message will be prepared for
+          you to send.
         </p>
       </div>
 
-      <section className="account-recovery-contacts" aria-label="Password recovery contacts">
-        <a className="account-recovery-contact" href="tel:+2347025305441">
+      <section className="account-recovery-contacts" aria-label="ChapelFlow WhatsApp support contacts">
+        <a
+          className="account-recovery-contact"
+          href={supportWhatsAppLink("2347025305441")}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           <span className="account-recovery-contact__name">Emmanuel</span>
           <strong>07025305441</strong>
-          <small>Tap to call</small>
+          <small>Chat on WhatsApp</small>
         </a>
-        <a className="account-recovery-contact" href="tel:+2348154762367">
+        <a
+          className="account-recovery-contact"
+          href={supportWhatsAppLink("2348154762367")}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           <span className="account-recovery-contact__name">Damilare</span>
           <strong>08154762367</strong>
-          <small>Tap to call</small>
+          <small>Chat on WhatsApp</small>
         </a>
       </section>
 
@@ -892,7 +910,8 @@ export function ForgotPasswordPage() {
         <ShieldCheck />
         <p>
           Your existing password cannot be viewed by anyone. Our support
-          contacts can guide you through a secure password reset.
+          contacts can guide you through a secure password reset or other
+          ChapelFlow support requests.
         </p>
       </div>
       <Link className="button button--secondary full-button" to="/login">
@@ -901,7 +920,6 @@ export function ForgotPasswordPage() {
     </div>
   );
 }
-
 export function RequiredPasswordChangePage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
