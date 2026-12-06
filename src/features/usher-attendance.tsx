@@ -1,9 +1,8 @@
-import { Link } from "react-router-dom";
 import QRCode from "qrcode";
 import { useQuery } from "@tanstack/react-query";
-import { Camera, Clock3, LogOut, QrCode, RefreshCw, Wifi } from "lucide-react";
+import { Camera, Clock3, QrCode, RefreshCw, Wifi } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Brand, Button, ErrorState, LoadingState } from "../components/ui";
+import { Button, ErrorState, LoadingState } from "../components/ui";
 import { queueOfflineQrScan, readPendingAttendance } from "../lib/offline-queue";
 import { useQrScanner } from "../lib/use-qr-scanner";
 import { ApiError } from "../lib/api";
@@ -83,7 +82,7 @@ export function UsherCheckpointQr({ compact = false, expectedSessionId }: { comp
 }
 
 export function UsherAttendancePage() {
-  const { logout, user } = useAuth();
+  const { user } = useAuth();
   const [scanning, setScanning] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(0);
@@ -122,11 +121,6 @@ export function UsherAttendancePage() {
   const { videoRef, permissionError, cameras, selectedCameraId, selectCamera } = useQrScanner((token) => { void onScan(token); }, scanning);
   return (
     <main className="usher-checkpoint">
-      <header className="usher-checkpoint__header">
-        <Brand />
-        <Link className="button button--secondary" to="/app/account">Profile picture</Link>
-        <Button variant="secondary" icon={<LogOut />} onClick={() => void logout()}>Log out</Button>
-      </header>
       <UsherCheckpointQr />
       <section className="usher-checkpoint__card" aria-live="polite">
         <h2>Scan a student identity pass</h2>
