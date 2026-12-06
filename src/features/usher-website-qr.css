@@ -1,0 +1,76 @@
+.usher-website-qr { display: grid; gap: 24px; }
+.usher-website-qr__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+.usher-website-qr__eyebrow { color: var(--text-muted, #887f93); font-size: 10px; font-weight: 850; letter-spacing: .12em; }
+.usher-website-qr__heading h2 { margin: 9px 0 8px; color: var(--text, #241d2d); font-size: clamp(24px, 3vw, 34px); line-height: 1.12; letter-spacing: -.035em; }
+.usher-website-qr__heading p { max-width: 680px; margin: 0; color: var(--text-soft, #6d6479); font-size: 14px; line-height: 1.65; }
+.usher-website-qr__permanent { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid #d8cce9; border-radius: 999px; background: #f4effa; color: #4c2c70; font-size: 11px; font-weight: 800; }
+.usher-website-qr__permanent svg { width: 15px; height: 15px; }
+.usher-website-qr__grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr); gap: 20px; align-items: stretch; }
+.usher-website-qr__preview,
+.usher-website-qr__details { min-width: 0; border: 1px solid var(--border, #e8e2ee); border-radius: 20px; background: var(--surface-raised, #fff); box-shadow: 0 12px 34px rgba(40, 22, 59, .05); }
+.usher-website-qr__preview { display: flex; flex-direction: column; overflow: hidden; }
+.usher-website-qr__preview-header,
+.usher-website-qr__preview-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 18px; color: var(--text-muted, #887f93); font-size: 9px; font-weight: 800; letter-spacing: .08em; }
+.usher-website-qr__preview-header { border-bottom: 1px solid var(--border, #e8e2ee); }
+.usher-website-qr__preview-header svg { width: 17px; height: 17px; color: var(--usher-purple, #45256c); }
+.usher-website-qr__sheet { display: grid; justify-items: center; align-content: center; flex: 1; min-height: 540px; padding: 32px 20px; background: #fff; color: #352052; text-align: center; }
+.usher-website-qr__brand { font-size: 19px; font-weight: 950; letter-spacing: .12em; }
+.usher-website-qr__tagline { margin: 7px 0 20px; color: #776b82; font-size: 10px; }
+.usher-website-qr__image-wrap { display: grid; width: min(100%, 330px); min-height: 330px; place-items: center; padding: 12px; border: 1px solid #eee8f4; border-radius: 16px; background: #fff; }
+.usher-website-qr__image-wrap img { display: block; width: 100%; max-width: 310px; height: auto; image-rendering: pixelated; }
+.usher-website-qr__placeholder { display: grid; max-width: 240px; justify-items: center; gap: 12px; color: #766a82; font-size: 12px; line-height: 1.5; }
+.usher-website-qr__placeholder svg { width: 48px; height: 48px; }
+.usher-website-qr__sheet h3 { margin: 22px 0 7px; color: #352052; font-size: 21px; }
+.usher-website-qr__sheet-copy { max-width: 350px; margin: 0; color: #70657b; font-size: 11px; line-height: 1.6; }
+.usher-website-qr__sheet-url { margin-top: 18px; color: #45256c; font-size: 11px; font-weight: 850; }
+.usher-website-qr__preview-footer { border-top: 1px solid var(--border, #e8e2ee); letter-spacing: 0; font-weight: 600; }
+.usher-website-qr__details { display: flex; flex-direction: column; gap: 18px; padding: 22px; }
+.usher-website-qr__details-heading h3 { margin: 0 0 6px; color: var(--text, #241d2d); font-size: 17px; }
+.usher-website-qr__details-heading p { margin: 0; color: var(--text-soft, #6d6479); font-size: 12px; line-height: 1.6; }
+.usher-website-qr__destination { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--border, #e8e2ee); border-radius: 13px; background: var(--surface-subtle, #faf8fc); }
+.usher-website-qr__destination > span { color: var(--text-muted, #887f93); font-size: 9px; font-weight: 850; letter-spacing: .1em; }
+.usher-website-qr__destination a { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; color: var(--usher-purple, #45256c); font-size: 12px; font-weight: 800; text-decoration: none; }
+.usher-website-qr__destination a svg { width: 14px; height: 14px; flex: 0 0 auto; }
+.usher-website-qr__destination small { color: var(--text-muted, #887f93); font-size: 10px; line-height: 1.5; }
+.usher-website-qr__actions { display: grid; gap: 9px; }
+.usher-website-qr__actions > .button { width: 100%; justify-content: center; }
+.usher-website-qr__actions > a[aria-disabled="true"] { pointer-events: none; opacity: .55; }
+.usher-website-qr__open-link { display: inline-flex; justify-content: center; align-items: center; gap: 7px; padding: 10px; color: var(--usher-purple, #45256c); font-size: 11px; font-weight: 800; text-decoration: none; }
+.usher-website-qr__open-link svg { width: 14px; height: 14px; }
+.usher-website-qr__notice,
+.usher-website-qr__error { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 11px; line-height: 1.5; }
+.usher-website-qr__notice { color: #187044; }
+.usher-website-qr__error { color: #b23b43; }
+.usher-website-qr__notice svg { width: 15px; height: 15px; flex: 0 0 auto; }
+.usher-website-qr__tip { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px; border: 1px solid #ded3ed; border-radius: 14px; background: #f6f1fb; color: #4a3364; }
+.usher-website-qr__tip > svg { width: 19px; height: 19px; flex: 0 0 auto; margin-top: 1px; }
+.usher-website-qr__tip p { margin: 0; font-size: 12px; line-height: 1.65; }
+@media (max-width: 900px) {
+  .usher-website-qr__grid { grid-template-columns: 1fr; }
+  .usher-website-qr__sheet { min-height: auto; }
+}
+@media (max-width: 560px) {
+  .usher-website-qr__heading { flex-direction: column; }
+  .usher-website-qr__permanent { align-self: flex-start; }
+  .usher-website-qr__details { padding: 17px; }
+  .usher-website-qr__sheet { padding: 26px 14px; }
+  .usher-website-qr__image-wrap { width: min(100%, 290px); min-height: 290px; }
+  .usher-website-qr__preview-footer { align-items: flex-start; flex-direction: column; gap: 5px; }
+}
+@media print {
+  body * { visibility: hidden !important; }
+  #chapelflow-website-qr-print,
+  #chapelflow-website-qr-print * { visibility: visible !important; }
+  #chapelflow-website-qr-print {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    min-height: 100vh;
+    padding: 24px;
+    border: 0;
+    background: #fff !important;
+    color: #352052 !important;
+  }
+  .usher-website-qr__image-wrap { width: 360px; min-height: 360px; }
+  .usher-website-qr__image-wrap img { max-width: 340px; }
+}
