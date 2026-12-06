@@ -44,16 +44,24 @@ function renderWithProviders(ui: React.ReactNode, initialEntries: string[] = ["/
 afterEach(() => vi.unstubAllGlobals());
 
 describe("authentication recovery flows", () => {
-  it("shows the named password-recovery contacts with tap-to-call links", () => {
+  it("opens WhatsApp support chats with a generic prefilled message", () => {
     render(
       <MemoryRouter>
         <ForgotPasswordPage />
       </MemoryRouter>,
     );
 
+    const expectedMessage = "Hello, I need assistance with ChapelFlow. Please let me know how you can help. Thank you.";
+    const emmanuelLink = screen.getByRole("link", { name: /emmanuel.*07025305441.*chat on whatsapp/i });
+    const damilareLink = screen.getByRole("link", { name: /damilare.*08154762367.*chat on whatsapp/i });
+
     expect(screen.getByRole("heading", { name: /contact chapelflow support/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /emmanuel.*07025305441/i })).toHaveAttribute("href", "tel:+2347025305441");
-    expect(screen.getByRole("link", { name: /damilare.*08154762367/i })).toHaveAttribute("href", "tel:+2348154762367");
+    expect(emmanuelLink).toHaveAttribute("href", expect.stringContaining("https://wa.me/2347025305441?text="));
+    expect(damilareLink).toHaveAttribute("href", expect.stringContaining("https://wa.me/2348154762367?text="));
+    expect(decodeURIComponent(emmanuelLink.getAttribute("href")!.split("?text=")[1])).toBe(expectedMessage);
+    expect(decodeURIComponent(damilareLink.getAttribute("href")!.split("?text=")[1])).toBe(expectedMessage);
+    expect(emmanuelLink).toHaveAttribute("target", "_blank");
+    expect(emmanuelLink).toHaveAttribute("rel", "noopener noreferrer");
     expect(screen.getByText(/existing password cannot be viewed by anyone/i)).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
