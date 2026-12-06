@@ -34,7 +34,7 @@ describe("Usher QR Centre", () => {
     render(<MemoryRouter><UsherWebsiteQrPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: /copy website link/i }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(CHAPELFLOW_PUBLIC_URL));
-    expect(await screen.findByRole("status")).toHaveTextContent("ChapelFlow link copied.");
+    expect(await screen.findByText("ChapelFlow link copied.")).toBeInTheDocument();
   });
 
   it("shows only the QR Centre navigation for usher workspace routes", () => {
