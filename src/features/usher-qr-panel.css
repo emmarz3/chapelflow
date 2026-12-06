@@ -172,3 +172,22 @@
 @media (prefers-reduced-motion: reduce) {
   .usher-qr-panel { transition: none; }
 }
+
+.usher-qr-panel__loading,
+.usher-qr-panel__error {
+  width: 100%;
+  margin: 0;
+  padding: 14px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+.usher-qr-panel__loading {
+  background: var(--surface-subtle, #f7f4fa);
+  color: var(--text-soft, #6d6479);
+}
+.usher-qr-panel__error {
+  background: #fff1f2;
+  color: #9f2632;
+}
