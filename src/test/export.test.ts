@@ -6,6 +6,8 @@ import { downloadAuthenticatedPdf } from "../lib/api";
 
 const regular = readFile("public/fonts/NotoSans-Regular.ttf");
 const bold = readFile("public/fonts/NotoSans-Bold.ttf");
+const chapelLogo = readFile("public/chrisland-university-chapel.png");
+const chapelFlowLogo = readFile("public/chapelflow-brand.jpg");
 
 describe("PDF export", () => {
   afterEach(() => {
@@ -18,14 +20,18 @@ describe("PDF export", () => {
   });
 
   it("builds a valid multipage PDF with Unicode names and triggers a download", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({
-      ok: true,
-      arrayBuffer: async () => Uint8Array.from(await (url.includes("Bold") ? bold : regular)).buffer,
-    })));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const bytes = url.includes("Bold") ? await bold
+        : url.includes("chapelflow-brand") ? await chapelFlowLogo
+          : url.includes("chrisland-university-chapel") ? await chapelLogo : await regular;
+      return { ok: true, arrayBuffer: async () => Uint8Array.from(bytes).buffer };
+    }));
     const rows = Array.from({ length: 45 }, (_, i) => ({ name: `Chinólú ${i}`, note: 'Said "hello"', level: "400" }));
     const bytes = await buildPdf("members.pdf", rows, { title: "Member directory" });
     expect(new TextDecoder().decode(bytes.slice(0, 8))).toBe("%PDF-1.7");
-    expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(1);
+    const document = await PDFDocument.load(bytes);
+    expect(document.getPageCount()).toBeGreaterThan(1);
+    expect(new TextDecoder().decode(bytes).match(/\/Subtype \/Image/g)?.length).toBeGreaterThanOrEqual(2);
 
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
       expect(this.isConnected).toBe(true);

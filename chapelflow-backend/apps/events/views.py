@@ -1,3 +1,5 @@
+from django.db.models import Count, IntegerField, OuterRef, Prefetch, Subquery, Value
+from django.db.models.functions import Coalesce
 from rest_framework import viewsets
 from common.viewsets import StandardModelViewSet
 from rest_framework.decorators import action
@@ -8,7 +10,10 @@ from common.constants.roles import PermissionCodes
 from common.permissions.rbac import HasRolePermission
 from common.permissions.scoping import BranchScopedQuerysetMixin
 from common.utils.responses import error_response, success_response
-from .models import Event, EventRegistration, EventSchedule, EventType, Location
+from .models import (
+    Event, EventRegistration, EventRegistrationStatus, EventSchedule,
+    EventType, Location,
+)
 from .serializers import (
     EventRegistrationSerializer, EventScheduleSerializer, EventSerializer,
     EventTypeSerializer, LocationSerializer,
@@ -59,6 +64,7 @@ class EventViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         "calendar": PermissionCodes.EVENTS_VIEW,
         "register": PermissionCodes.EVENTS_VIEW,
         "cancel_my_registration": PermissionCodes.EVENTS_VIEW,
+        "registrations": PermissionCodes.EVENTS_UPDATE,
         "public": None,  # AllowAny, see get_permissions() below — not RBAC-gated at all
     }
 
@@ -68,7 +74,43 @@ class EventViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         return super().get_permissions()
 
     def get_base_queryset(self):
-        return Event.objects.select_related("branch", "event_type", "location").prefetch_related("schedules")
+        from django.utils import timezone
+
+        next_schedule = EventSchedule.objects.filter(
+            event_id=OuterRef("pk"),
+            is_cancelled=False,
+            occurrence_start__gte=timezone.now(),
+        ).order_by("occurrence_start")
+        confirmed_registrations = (
+            EventRegistration.objects.filter(
+                schedule_id=Subquery(next_schedule.values("pk")[:1]),
+                status=EventRegistrationStatus.CONFIRMED,
+            )
+            .order_by()
+            .values("schedule_id")
+            .annotate(total=Count("id"))
+            .values("total")[:1]
+        )
+        queryset = (
+            Event.objects.select_related("branch", "event_type", "location")
+            .prefetch_related("schedules")
+            .annotate(
+                registration_count=Coalesce(
+                    Subquery(confirmed_registrations, output_field=IntegerField()),
+                    Value(0),
+                )
+            )
+        )
+        user = getattr(self.request, "user", None)
+        member = getattr(user, "member_profile", None)
+        if member is not None:
+            queryset = queryset.prefetch_related(
+                Prefetch(
+                    "schedules__registrations",
+                    queryset=EventRegistration.objects.filter(member_id=member.id),
+                )
+            )
+        return queryset
 
     def perform_create(self, serializer):
         venue_name = serializer.validated_data.pop("venue_name", "").strip()
@@ -84,24 +126,35 @@ class EventViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         generate_event_schedules(event)
 
     def _registration_schedule(self, event):
-        from django.utils import timezone
+        from .services import registration_schedule_for_event
 
-        return (
-            event.schedules.filter(is_cancelled=False, occurrence_start__gte=timezone.now())
-            .order_by("occurrence_start")
-            .first()
-            or event.schedules.filter(is_cancelled=False).order_by("occurrence_start").first()
-        )
+        return registration_schedule_for_event(event)
+
+    def _active_member_for_self_registration(self, user):
+        from apps.members.models import MembershipStatus
+        from common.constants.roles import Roles
+
+        member = getattr(user, "member_profile", None)
+        if (
+            user.get_role_code() != Roles.MEMBER
+            or member is None
+            or member.membership_status != MembershipStatus.ACTIVE
+        ):
+            return None
+        return member
 
     @action(detail=True, methods=["post"], url_path="register")
     def register(self, request, pk=None):
-        """Register the signed-in student for the next usable occurrence."""
+        """Register the signed-in active member for the next occurrence."""
         from .services import RegistrationError, register_for_event
 
         event = self.get_object()
-        member = getattr(request.user, "member_profile", None)
+        member = self._active_member_for_self_registration(request.user)
         if member is None:
-            return error_response("Only student accounts can register for an event.", status=403)
+            return error_response(
+                "An active member account is required to register for an event.",
+                status=403,
+            )
         schedule = self._registration_schedule(event)
         if schedule is None:
             return error_response("This event has no active occurrence to register for.", status=400)
@@ -117,14 +170,17 @@ class EventViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
 
     @action(detail=True, methods=["delete"], url_path="registration")
     def cancel_my_registration(self, request, pk=None):
-        """Cancel only the caller's registration for the next event occurrence."""
+        """Cancel only the caller's registration for the next occurrence."""
         from .models import EventRegistration
         from .services import cancel_registration
 
         event = self.get_object()
-        member = getattr(request.user, "member_profile", None)
+        member = self._active_member_for_self_registration(request.user)
         if member is None:
-            return error_response("Only student accounts can cancel an event registration.", status=403)
+            return error_response(
+                "An active member account is required to cancel an event registration.",
+                status=403,
+            )
         schedule = self._registration_schedule(event)
         registration = (
             EventRegistration.objects.filter(schedule=schedule, member=member)
@@ -137,6 +193,35 @@ class EventViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             return error_response("You are not registered for this event occurrence.", status=404)
         cancel_registration(registration)
         return success_response(message="Registration cancelled.")
+
+    @action(detail=True, methods=["get"], url_path="registrations")
+    def registrations(self, request, pk=None):
+        """Return names and statuses only to event managers in their branch scope."""
+        event = self.get_object()
+        schedule = self._registration_schedule(event)
+        if schedule is None:
+            return success_response([])
+
+        registrations = (
+            EventRegistration.objects.filter(
+                schedule=schedule,
+                status__in=[
+                    EventRegistrationStatus.CONFIRMED,
+                    EventRegistrationStatus.WAITLISTED,
+                ],
+            )
+            .select_related("member")
+            .order_by("status", "registered_at")
+        )
+        return success_response([
+            {
+                "id": str(item.id),
+                "name": item.member.full_name,
+                "status": item.status,
+                "registered_at": item.registered_at,
+            }
+            for item in registrations
+        ])
 
     @action(detail=True, methods=["post"], url_path="generate-schedules")
     def generate_schedules(self, request, pk=None):
@@ -254,6 +339,13 @@ class EventRegistrationViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
     def get_base_queryset(self):
         return EventRegistration.objects.select_related("schedule", "member", "schedule__event")
 
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.has_perm_code(PermissionCodes.EVENTS_UPDATE):
+            return queryset
+        member = getattr(self.request.user, "member_profile", None)
+        return queryset.filter(member_id=member.id) if member else queryset.none()
+
     def create(self, request, *args, **kwargs):
         """
         Spec Phase 7: capacity/waitlist/cancellation/duplicate-prevention/
@@ -278,6 +370,11 @@ class EventRegistrationViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         member = Member.objects.filter(id=member_id).first()
         if member is None:
             return error_response("Member not found.", status=404)
+        if (
+            member.user_id != request.user.id
+            and not request.user.has_perm_code(PermissionCodes.EVENTS_UPDATE)
+        ):
+            return error_response("You are not authorized to register this member.", status=403)
         from common.permissions.scoping import user_can_access_branch
         if member.branch_id != schedule.event.branch_id and not user_can_access_branch(request.user, member.branch_id):
             # A staff member registering someone else on their behalf must

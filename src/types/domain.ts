@@ -144,9 +144,17 @@ export interface EventSummary {
   endTime?: string;
   venue: string;
   registered: number;
-  capacity: number;
+  capacity: number | null;
   visibility: "public" | "private";
   attendance_requirement?: "REQUIRED" | "OPTIONAL";
+  requiresRegistration?: boolean;
+  registrationOpen?: boolean;
+  registrationDeadline?: string | null;
+  myRegistration?: {
+    id: string;
+    status: "CONFIRMED" | "WAITLISTED" | "CANCELLED";
+    registeredAt: string;
+  } | null;
 }
 
 export interface Metric {

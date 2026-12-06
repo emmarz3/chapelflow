@@ -313,25 +313,29 @@ def export_rows_excel(rows: list) -> bytes:
 
 def export_rows_pdf(rows: list, title: str = "Report") -> bytes:
     import io
+    from functools import partial
     from xml.sax.saxutils import escape
     from django.utils import timezone
 
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle
+    from reportlab.pdfbase import pdfmetrics
     from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
+    from common.pdf_branding import draw_branded_page, register_pdf_fonts
 
+    register_pdf_fonts()
     buffer = io.BytesIO()
     page_size = landscape(A4)
     doc = SimpleDocTemplate(buffer, pagesize=page_size, leftMargin=38, rightMargin=38,
-                            topMargin=48, bottomMargin=48, title=title, author="Chrisland University Chapel")
-    title_style = ParagraphStyle("ReportTitle", fontName="Helvetica-Bold", fontSize=16, leading=21, textColor=colors.HexColor("#422663"))
-    subtitle_style = ParagraphStyle("ReportSubtitle", fontName="Helvetica", fontSize=8, leading=12)
-    cell_style = ParagraphStyle("ReportCell", fontName="Helvetica", fontSize=7, leading=10, wordWrap="CJK")
-    heading_style = ParagraphStyle("ReportHeading", parent=cell_style, fontName="Helvetica-Bold", textColor=colors.white)
-    elements = [Paragraph("CHRISLAND UNIVERSITY CHAPEL", title_style), Spacer(1, 5),
-                Paragraph(escape(title), title_style),
-                Paragraph(f"Generated {timezone.now():%d %b %Y, %H:%M UTC}  |  {len(rows)} records", subtitle_style), Spacer(1, 14)]
+                            topMargin=108, bottomMargin=48, title=title, author="Chrisland University Chapel")
+    regular_font = "ChapelFlow" if "ChapelFlow" in pdfmetrics.getRegisteredFontNames() else "Helvetica"
+    bold_font = "ChapelFlow-Bold" if "ChapelFlow-Bold" in pdfmetrics.getRegisteredFontNames() else "Helvetica-Bold"
+    subtitle_style = ParagraphStyle("ReportSubtitle", fontName=regular_font, fontSize=8, leading=12)
+    cell_style = ParagraphStyle("ReportCell", fontName=regular_font, fontSize=7, leading=10, wordWrap="CJK")
+    heading_style = ParagraphStyle("ReportHeading", parent=cell_style, fontName=bold_font, textColor=colors.white)
+    generated = f"Generated {timezone.now():%d %b %Y, %H:%M UTC}  |  {len(rows)} records"
+    elements = [Spacer(1, 4)]
 
     if rows:
         headers = list(rows[0].keys())
@@ -351,13 +355,8 @@ def export_rows_pdf(rows: list, title: str = "Report") -> bytes:
     else:
         elements.append(Paragraph("No data for the selected filters.", subtitle_style))
 
-    def footer(canvas, document):
-        canvas.setFont("Helvetica", 8)
-        canvas.setFillColor(colors.HexColor("#6b6074"))
-        canvas.drawString(38, 24, "ChapelFlow  |  Confidential report")
-        canvas.drawRightString(page_size[0] - 38, 24, f"Page {document.page}")
-
-    doc.build(elements, onFirstPage=footer, onLaterPages=footer)
+    page_branding = partial(draw_branded_page, title=title, subtitle=generated)
+    doc.build(elements, onFirstPage=page_branding, onLaterPages=page_branding)
     return buffer.getvalue()
 
 

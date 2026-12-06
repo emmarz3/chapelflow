@@ -84,29 +84,29 @@ class MemberViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
     def export_pdf(self, request):
         """Export every filtered, authorized member rather than the current page."""
         import io
+        from functools import partial
         from xml.sax.saxutils import escape
 
         from reportlab.lib import colors
         from reportlab.lib.pagesizes import A4
         from reportlab.lib.styles import ParagraphStyle
+        from reportlab.pdfbase import pdfmetrics
         from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+        from common.pdf_branding import draw_branded_page, register_pdf_fonts
 
+        register_pdf_fonts()
         members = self.filter_queryset(self.get_queryset()).select_related("user", "branch", "college", "department", "fellowship").order_by("last_name", "first_name", "id")
         count = members.count()
         output = io.BytesIO()
-        title_style = ParagraphStyle("Title", fontName="Helvetica-Bold", fontSize=18, leading=22, textColor=colors.HexColor("#422663"), spaceAfter=7)
-        meta_style = ParagraphStyle("Meta", fontName="Helvetica", fontSize=9, leading=13, textColor=colors.HexColor("#555068"))
-        name_style = ParagraphStyle("Name", fontName="Helvetica-Bold", fontSize=11, leading=15, textColor=colors.HexColor("#292136"))
-        label_style = ParagraphStyle("Label", fontName="Helvetica-Bold", fontSize=8, leading=11, textColor=colors.HexColor("#594f68"))
-        value_style = ParagraphStyle("Value", fontName="Helvetica", fontSize=8, leading=11, wordWrap="CJK")
-        doc = SimpleDocTemplate(output, pagesize=A4, leftMargin=42, rightMargin=42, topMargin=48, bottomMargin=48,
+        regular_font = "ChapelFlow" if "ChapelFlow" in pdfmetrics.getRegisteredFontNames() else "Helvetica"
+        bold_font = "ChapelFlow-Bold" if "ChapelFlow-Bold" in pdfmetrics.getRegisteredFontNames() else "Helvetica-Bold"
+        name_style = ParagraphStyle("Name", fontName=bold_font, fontSize=11, leading=15, textColor=colors.HexColor("#292136"))
+        label_style = ParagraphStyle("Label", fontName=bold_font, fontSize=8, leading=11, textColor=colors.HexColor("#594f68"))
+        value_style = ParagraphStyle("Value", fontName=regular_font, fontSize=8, leading=11, wordWrap="CJK")
+        doc = SimpleDocTemplate(output, pagesize=A4, leftMargin=42, rightMargin=42, topMargin=108, bottomMargin=48,
                                 title="ChapelFlow Member Directory", author="Chrisland University Chapel")
-        story = [
-            Paragraph("CHRISLAND UNIVERSITY CHAPEL", title_style),
-            Paragraph("Member directory", name_style),
-            Paragraph(f"Generated {timezone.now():%d %b %Y, %H:%M UTC}  |  {count} member records  |  Authorized scope and selected filters", meta_style),
-            Spacer(1, 18),
-        ]
+        generated = f"Generated {timezone.now():%d %b %Y, %H:%M UTC}  |  {count} member records  |  Authorized scope and selected filters"
+        story = [Spacer(1, 4)]
 
         for index, member in enumerate(members.iterator(chunk_size=200), 1):
             fields = [
@@ -130,15 +130,10 @@ class MemberViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             ]))
             story.append(KeepTogether([Paragraph(f"{index}. {escape(member.full_name)}", name_style), table, Spacer(1, 15)]))
         if not count:
-            story.append(Paragraph("No members match the selected filters.", meta_style))
+            story.append(Paragraph("No members match the selected filters.", ParagraphStyle("Empty", fontName=regular_font, fontSize=9)))
 
-        def footer(canvas, document):
-            canvas.setFont("Helvetica", 8)
-            canvas.setFillColor(colors.HexColor("#6b6074"))
-            canvas.drawString(42, 26, "ChapelFlow  •  Confidential member directory")
-            canvas.drawRightString(A4[0] - 42, 26, f"Page {document.page}")
-
-        doc.build(story, onFirstPage=footer, onLaterPages=footer)
+        page_branding = partial(draw_branded_page, title="Member directory", subtitle=generated)
+        doc.build(story, onFirstPage=page_branding, onLaterPages=page_branding)
         from apps.audit.models import AuditAction
         from apps.audit.services import write_audit_log
         write_audit_log(AuditAction.MEMBER_EXPORT, "member.directory", metadata={

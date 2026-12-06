@@ -44,14 +44,65 @@ class EventSerializer(ScopedFKValidationMixin, serializers.ModelSerializer):
     venue_name = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=255)
     event_type_name = serializers.CharField(source="event_type.name", read_only=True)
     registration_count = serializers.SerializerMethodField()
+    registration_open = serializers.SerializerMethodField()
+    my_registration = serializers.SerializerMethodField()
 
     def get_registration_count(self, event):
-        from .models import EventRegistration, EventRegistrationStatus
+        annotated_count = getattr(event, "registration_count", None)
+        if annotated_count is not None:
+            return annotated_count
 
+        from .models import EventRegistration, EventRegistrationStatus
+        from .services import registration_schedule_for_event
+
+        schedule = registration_schedule_for_event(event)
+        if schedule is None:
+            return 0
         return EventRegistration.objects.filter(
-            schedule__event=event,
-            status=EventRegistrationStatus.CONFIRMED,
+            schedule=schedule, status=EventRegistrationStatus.CONFIRMED,
         ).count()
+
+    def get_registration_open(self, event):
+        from django.utils import timezone
+
+        from .services import registration_schedule_for_event
+
+        return bool(
+            event.requires_registration
+            and registration_schedule_for_event(event)
+            and (
+                event.registration_deadline is None
+                or event.registration_deadline >= timezone.now()
+            )
+        )
+
+    def get_my_registration(self, event):
+        from .services import registration_schedule_for_event
+
+        request = self.context.get("request")
+        member = getattr(getattr(request, "user", None), "member_profile", None)
+        if member is None:
+            return None
+
+        schedule = registration_schedule_for_event(event)
+        if schedule is None:
+            return None
+
+        registrations = schedule.registrations.all()
+        if "registrations" in getattr(schedule, "_prefetched_objects_cache", {}):
+            registration = next(
+                (item for item in registrations if item.member_id == member.id),
+                None,
+            )
+        else:
+            registration = registrations.filter(member=member).first()
+        if registration is None:
+            return None
+        return {
+            "id": str(registration.id),
+            "status": registration.status,
+            "registered_at": registration.registered_at,
+        }
 
     class Meta:
         model = Event
@@ -60,7 +111,8 @@ class EventSerializer(ScopedFKValidationMixin, serializers.ModelSerializer):
             "start_time", "end_time", "frequency", "recurrence_end_date",
             "attendance_requirement",
             "is_public", "requires_registration", "capacity", "registration_deadline",
-            "schedules", "registration_count", "created_at", "updated_at",
+            "schedules", "registration_count", "registration_open", "my_registration",
+            "created_at", "updated_at",
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
         extra_kwargs = {"branch": {"required": False}}

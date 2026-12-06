@@ -53,8 +53,20 @@ export async function buildPdf(filename: string, rows: Record<string, unknown>[]
       return response.arrayBuffer();
     }),
   ]);
+  const [chapelLogoBytes, chapelFlowLogoBytes] = await Promise.all([
+    fetch("/chrisland-university-chapel.png").then((response) => {
+      if (!response.ok) throw new Error("Chapel logo could not be loaded.");
+      return response.arrayBuffer();
+    }),
+    fetch("/chapelflow-brand.jpg").then((response) => {
+      if (!response.ok) throw new Error("ChapelFlow logo could not be loaded.");
+      return response.arrayBuffer();
+    }),
+  ]);
   const bodyFont = await pdf.embedFont(regular, { subset: true });
   const headingFont = await pdf.embedFont(bold, { subset: true });
+  const chapelLogo = await pdf.embedPng(chapelLogoBytes);
+  const chapelFlowLogo = await pdf.embedJpg(chapelFlowLogoBytes);
   const columns = options.columns ?? [...new Set(rows.flatMap((row) => Object.keys(row)))].map((key) => ({ key, label: readable(key) }));
   const width = 842;
   const height = 595;
@@ -67,8 +79,10 @@ export async function buildPdf(filename: string, rows: Record<string, unknown>[]
     page = pdf.addPage([width, height]);
     pages.push(page);
     page.drawRectangle({ x: 0, y: height - 88, width, height: 88, color: rgb(0.25, 0.14, 0.38) });
-    page.drawText("CHRISLAND UNIVERSITY CHAPEL", { x: margin, y: height - 31, font: headingFont, size: 10, color: rgb(1, 1, 1) });
-    page.drawText(options.title || readable(filename.replace(/\.pdf$/i, "").replace(/^chapelflow-/, "")), { x: margin, y: height - 57, font: headingFont, size: 16, color: rgb(1, 1, 1) });
+    page.drawImage(chapelLogo, { x: margin, y: height - 72, width: 52, height: 52 });
+    page.drawImage(chapelFlowLogo, { x: width - margin - 52, y: height - 72, width: 52, height: 52 });
+    page.drawText("CHRISLAND UNIVERSITY CHAPEL", { x: margin + 62, y: height - 31, font: headingFont, size: 10, color: rgb(1, 1, 1) });
+    page.drawText(options.title || readable(filename.replace(/\.pdf$/i, "").replace(/^chapelflow-/, "")), { x: margin + 62, y: height - 54, font: headingFont, size: 16, color: rgb(1, 1, 1) });
     const meta = `${rows.length} records  •  ${new Date().toLocaleString("en-NG")}  •  ${options.subtitle || "Authorized dashboard export"}`;
     page.drawText(wrap(meta, bodyFont, 8, width - 2 * margin)[0] || "", { x: margin, y: height - 76, font: bodyFont, size: 8, color: rgb(0.9, 0.86, 0.94) });
     y = height - 112;

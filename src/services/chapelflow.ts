@@ -1181,20 +1181,128 @@ export const securityService = {
     api.post<void>("/auth/sessions/revoke-all", { keep_current: keepCurrent }),
 };
 export const eventService = {
-  list: (params: QueryParams) =>
-    api.get<PagedResponse<EventSummary>>(`/events${queryString(params)}`),
-  create: (payload: Partial<EventSummary>) =>
-    api.post<{ data: EventSummary }>("/events", payload),
-  updateAttendanceRequirement: (eventId: string, attendance_requirement: "REQUIRED" | "OPTIONAL") =>
-    api.patch<{ data: EventSummary }>(`/events/${encodeURIComponent(eventId)}`, { attendance_requirement }),
+  list: async (params: QueryParams) => {
+    const { visibility, ...rest } = params;
+    const apiParams = {
+      ...rest,
+      is_public: visibility ? visibility === "public" : undefined,
+    };
+    const response = await api.get<PagedResponse<EventApiItem>>(`/events/${queryString(apiParams)}`);
+    return { ...response, data: response.data.map(mapEventApiItem) };
+  },
+  create: async (payload: Partial<EventSummary>) => {
+    const startTime = new Date(`${payload.date}T${payload.time}`).toISOString();
+    const endTime = new Date(`${payload.date}T${payload.endTime || payload.time}`).toISOString();
+    const registrationDeadline = payload.registrationDeadline
+      ? new Date(payload.registrationDeadline).toISOString()
+      : null;
+    const response = await api.post<{ data: EventApiItem }>("/events/", {
+      title: payload.title,
+      start_time: startTime,
+      end_time: endTime,
+      venue_name: payload.venue,
+      capacity: payload.capacity,
+      is_public: payload.visibility === "public",
+      requires_registration: payload.requiresRegistration ?? true,
+      attendance_requirement: payload.attendance_requirement,
+      registration_deadline: registrationDeadline,
+    });
+    return { ...response, data: mapEventApiItem(response.data) };
+  },
+  updateAttendanceRequirement: async (eventId: string, attendance_requirement: "REQUIRED" | "OPTIONAL") => {
+    const response = await api.patch<{ data: EventApiItem }>(`/events/${encodeURIComponent(eventId)}/`, { attendance_requirement });
+    return { ...response, data: mapEventApiItem(response.data) };
+  },
   register: (eventId: string, answers: Record<string, unknown> = {}) =>
     api.post<{ data: { id: string; status: "CONFIRMED" | "WAITLISTED" | "CANCELLED" } }>(
-      `/events/${encodeURIComponent(eventId)}/registrations`,
+      `/events/${encodeURIComponent(eventId)}/register/`,
       answers,
     ),
   cancelRegistration: (eventId: string) =>
-    api.delete<void>(`/events/${encodeURIComponent(eventId)}/registrations/me`),
+    api.delete<void>(`/events/${encodeURIComponent(eventId)}/registration/`),
+  registrations: (eventId: string) =>
+    api.get<{ data: EventRegistrationSummary[] }>(
+      `/events/${encodeURIComponent(eventId)}/registrations/`,
+    ),
 };
+
+interface EventApiItem {
+  id: string;
+  title: string;
+  start_time?: string;
+  end_time?: string;
+  date?: string;
+  time?: string;
+  endTime?: string;
+  venue?: string;
+  registered?: number;
+  visibility?: "public" | "private";
+  requiresRegistration?: boolean;
+  registrationOpen?: boolean;
+  registrationDeadline?: string | null;
+  myRegistration?: EventSummary["myRegistration"];
+  location_name?: string | null;
+  venue_name?: string | null;
+  is_public: boolean;
+  requires_registration: boolean;
+  registration_deadline?: string | null;
+  registration_open: boolean;
+  registration_count: number;
+  capacity: number | null;
+  attendance_requirement?: "REQUIRED" | "OPTIONAL";
+  my_registration?: {
+    id: string;
+    status: "CONFIRMED" | "WAITLISTED" | "CANCELLED";
+    registered_at: string;
+  } | null;
+}
+
+export interface EventRegistrationSummary {
+  id: string;
+  name: string;
+  status: "CONFIRMED" | "WAITLISTED";
+  registered_at: string;
+}
+
+function eventDate(value: string) {
+  const date = new Date(value);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function eventTime(value: string) {
+  return new Date(value).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function mapEventApiItem(event: EventApiItem): EventSummary {
+  if (event.date) return event as EventSummary;
+  const startTime = event.start_time || "";
+  const endTime = event.end_time || startTime;
+  return {
+    id: event.id,
+    title: event.title,
+    date: eventDate(startTime),
+    time: eventTime(startTime),
+    endTime: eventTime(endTime),
+    venue: event.location_name || event.venue_name || "Location to be announced",
+    registered: event.registration_count ?? event.registered ?? 0,
+    capacity: event.capacity ?? null,
+    visibility: event.is_public === undefined ? event.visibility ?? "private" : event.is_public ? "public" : "private",
+    attendance_requirement: event.attendance_requirement,
+    requiresRegistration: event.requires_registration ?? event.requiresRegistration ?? false,
+    registrationOpen: event.registration_open ?? event.registrationOpen ?? false,
+    registrationDeadline: event.registration_deadline ?? event.registrationDeadline,
+    myRegistration: event.my_registration
+      ? {
+          id: event.my_registration.id,
+          status: event.my_registration.status,
+          registeredAt: event.my_registration.registered_at,
+        }
+      : event.myRegistration ?? null,
+  };
+}
 export const accountContentService = {
   announcements: () => api.get<{ data: { id: string; title: string; body: string; published_at: string }[] }>("/student/announcements"),
 };

@@ -83,6 +83,20 @@ class RegistrationError(ValueError):
     """Raised for any registration failure the view should surface as a clean 4xx, not a 500."""
 
 
+def registration_schedule_for_event(event, now=None):
+    """Return the next non-cancelled occurrence that is still registerable."""
+    from django.utils import timezone
+
+    return (
+        event.schedules.filter(
+            is_cancelled=False,
+            occurrence_start__gte=now or timezone.now(),
+        )
+        .order_by("occurrence_start")
+        .first()
+    )
+
+
 def register_for_event(schedule: EventSchedule, member) -> tuple:
     """
     Spec Phase 7: capacity, waitlist, cancellation, duplicate prevention,

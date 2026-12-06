@@ -301,12 +301,12 @@ function DemoDashboardPage() {
                   <span>
                     <i
                       style={{
-                        width: `${(event.registered / event.capacity) * 100}%`,
+                        width: `${event.capacity ? Math.min(100, (event.registered / event.capacity) * 100) : 0}%`,
                       }}
                     />
                   </span>
                   <small>
-                    {event.registered} of {event.capacity}
+                    {event.capacity == null ? `${event.registered} registered` : `${event.registered} of ${event.capacity}`}
                   </small>
                 </div>
                 <Link
@@ -1258,12 +1258,12 @@ function DemoEventsPage() {
                 <div className="event-card__registration">
                   <small>Registration</small>
                   <strong>
-                    {event.registered} / {event.capacity}
+                    {event.capacity == null ? `${event.registered} registered` : `${event.registered} / ${event.capacity}`}
                   </strong>
                   <span>
                     <i
                       style={{
-                        width: `${(event.registered / event.capacity) * 100}%`,
+                        width: `${event.capacity ? Math.min(100, (event.registered / event.capacity) * 100) : 0}%`,
                       }}
                     />
                   </span>
@@ -1345,7 +1345,9 @@ function DemoEventsPage() {
           <div>
             <small>Registration</small>
             <strong>
-              {selectedEvent?.registered} / {selectedEvent?.capacity}
+              {selectedEvent?.capacity == null
+                ? `${selectedEvent?.registered ?? 0} registered`
+                : `${selectedEvent?.registered ?? 0} / ${selectedEvent.capacity}`}
             </strong>
           </div>
         </div>

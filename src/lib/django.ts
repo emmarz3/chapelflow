@@ -205,9 +205,17 @@ function event(value: Row): EventSummary {
       : start.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     venue: str(value.location_name || "Venue to be confirmed"),
     registered: Number(value.registration_count ?? 0),
-    capacity: Number(value.capacity ?? 0),
+    capacity: value.capacity == null ? null : Number(value.capacity),
     visibility: value.is_public ? "public" : "private",
     attendance_requirement: value.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
+    requiresRegistration: value.requires_registration === true,
+    registrationOpen: value.registration_open === true,
+    registrationDeadline: value.registration_deadline ? str(value.registration_deadline) : null,
+    myRegistration: value.my_registration ? {
+      id: str(row(value.my_registration).id),
+      status: str(row(value.my_registration).status) as "CONFIRMED" | "WAITLISTED" | "CANCELLED",
+      registeredAt: str(row(value.my_registration).registered_at),
+    } : null,
   };
 }
 
@@ -330,7 +338,7 @@ export async function djangoRequest(
   request: DjangoTransport,
 ): Promise<unknown> {
   const url = new URL(path, "http://chapelflow.local");
-  const route = url.pathname;
+  const route = url.pathname.replace(/\/+$/, "") || "/";
   if (route.startsWith("/ads/")) return request(route + url.search, init);
   if (route.startsWith("/leadership-channel/")) return request("/communications/" + (route.startsWith("/leadership-channel/oversight/") ? "community-oversight/" + route.slice("/leadership-channel/oversight/".length) : "leadership/notices/" + route.slice("/leadership-channel/notices/".length)) + url.search, init);
   const method = init.method ?? "GET";
@@ -550,8 +558,8 @@ export async function djangoRequest(
     return { data: event(row(response.data)) };
   }
   if (route === "/events" && method === "POST") {
-    const start = new Date(`${str(body.date)}T${str(body.time)}`);
-    const end = new Date(`${str(body.date)}T${str(body.endTime)}`);
+    const start = new Date(str(body.start_time || `${str(body.date)}T${str(body.time)}`));
+    const end = new Date(str(body.end_time || `${str(body.date)}T${str(body.endTime || body.time)}`));
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()))
       unsupported("Enter a valid event date and time.");
     const response = await call(
@@ -561,21 +569,25 @@ export async function djangoRequest(
         description: body.description || "",
         start_time: start.toISOString(),
         end_time: end.toISOString(),
-        venue_name: body.venue,
-        is_public: body.visibility !== "private",
-        requires_registration: true,
+        venue_name: body.venue_name || body.venue,
+        is_public: body.is_public ?? body.visibility !== "private",
+        requires_registration: body.requires_registration ?? true,
+        registration_deadline: body.registration_deadline || null,
         capacity: body.capacity ? Number(body.capacity) : null,
         attendance_requirement: body.attendance_requirement === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
       }),
     );
     return { data: event(row(response.data)) };
   }
-  const eventRegistration = route.match(/^\/events\/([^/]+)\/registrations$/);
+  const eventRegistration = route.match(/^\/events\/([^/]+)\/register$/);
   if (eventRegistration && method === "POST")
-    return call(`/events/${encodeURIComponent(eventRegistration[1]!)}/register/`, json("POST", {}));
-  const eventCancellation = route.match(/^\/events\/([^/]+)\/registrations\/me$/);
+    return call(`/events/${encodeURIComponent(eventRegistration[1]!)}/register/`, json("POST", body));
+  const eventCancellation = route.match(/^\/events\/([^/]+)\/registration$/);
   if (eventCancellation && method === "DELETE")
     return call(`/events/${encodeURIComponent(eventCancellation[1]!)}/registration/`, { method: "DELETE" });
+  const eventRoster = route.match(/^\/events\/([^/]+)\/registrations$/);
+  if (eventRoster && method === "GET")
+    return call(`/events/${encodeURIComponent(eventRoster[1]!)}/registrations/${suffix}`);
   if (route === "/giving/checkout" && method === "POST") {
     const response = await call("/giving/checkout/", json("POST", {
       giving_type: body.givingType,

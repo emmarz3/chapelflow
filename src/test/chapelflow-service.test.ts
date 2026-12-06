@@ -162,6 +162,28 @@ describe("ChapelFlow production workflow contracts", () => {
     );
   });
 
+  it("uses the event self-cancel and manager attendee roster routes", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(jsonResponse({ data: [{ id: "reg-1", name: "A Member", status: "CONFIRMED", registered_at: "2026-12-01T10:00:00Z" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await eventService.cancelRegistration("freshers-welcome");
+    const attendees = await eventService.registrations("freshers-welcome");
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/v1/events/freshers-welcome/registration/",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/v1/events/freshers-welcome/registrations/",
+      expect.any(Object),
+    );
+    expect(attendees.data[0]?.name).toBe("A Member");
+  });
+
   it("creates worker rosters separately from assignment acknowledgement", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({

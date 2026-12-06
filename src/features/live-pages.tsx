@@ -1469,6 +1469,11 @@ export function LiveEventsPage() {
     queryKey: queryKeys.events(params),
     queryFn: () => eventService.list(params),
   });
+  const attendees = useQuery({
+    queryKey: ["events", registerEvent?.id, "registrations"],
+    queryFn: () => eventService.registrations(registerEvent!.id),
+    enabled: canWrite && Boolean(registerEvent?.requiresRegistration),
+  });
   const create = useMutation({
     mutationFn: (payload: Partial<EventSummary>) =>
       eventService.create(payload),
@@ -1496,6 +1501,21 @@ export function LiveEventsPage() {
           ? "You were added to the waitlist."
           : "Registration confirmed.",
       );
+      void client.invalidateQueries({ queryKey: ["events"] });
+      if (registerEvent) {
+        void client.invalidateQueries({ queryKey: ["events", registerEvent.id, "registrations"] });
+      }
+    },
+  });
+  const cancelRegistration = useMutation({
+    mutationFn: (eventId: string) => eventService.cancelRegistration(eventId),
+    onSuccess: () => {
+      toast("Your event registration was cancelled.");
+      setRegisterEvent(null);
+      void client.invalidateQueries({ queryKey: ["events"] });
+      if (registerEvent) {
+        void client.invalidateQueries({ queryKey: ["events", registerEvent.id, "registrations"] });
+      }
     },
   });
   const rows = query.data?.data ?? [];
@@ -1510,6 +1530,10 @@ export function LiveEventsPage() {
       venue: String(data.get("venue")),
       capacity: Number(data.get("capacity")),
       visibility: String(data.get("visibility")) as EventSummary["visibility"],
+      requiresRegistration: String(data.get("requiresRegistration")) === "true",
+      registrationDeadline: data.get("registrationDeadline")
+        ? new Date(String(data.get("registrationDeadline"))).toISOString()
+        : null,
       attendance_requirement: String(data.get("attendance_requirement")) === "OPTIONAL" ? "OPTIONAL" : "REQUIRED",
     });
   }
@@ -1584,23 +1608,38 @@ export function LiveEventsPage() {
                 </div>
                 <div className="event-card__registration">
                   <small>Registration</small>
-                  <strong>
-                    {event.registered} / {event.capacity}
-                  </strong>
-                  <span>
-                    <i
-                      style={{
-                        width: `${Math.min(100, (event.registered / event.capacity) * 100)}%`,
-                      }}
-                    />
-                  </span>
+                  {event.capacity ? (
+                    <>
+                      <strong>{event.registered} / {event.capacity}</strong>
+                      <span>
+                        <i
+                          style={{
+                            width: `${Math.min(100, (event.registered / event.capacity) * 100)}%`,
+                          }}
+                        />
+                      </span>
+                    </>
+                  ) : (
+                    <strong>{event.requiresRegistration ? `${event.registered} registered` : "Not required"}</strong>
+                  )}
+                  {event.myRegistration && event.myRegistration.status !== "CANCELLED" && (
+                    <Badge tone={event.myRegistration.status === "WAITLISTED" ? "warning" : "success"}>
+                      {event.myRegistration.status === "WAITLISTED" ? "Waitlisted" : "You’re registered"}
+                    </Badge>
+                  )}
                 </div>
                 <div className="button-row">
                   <Button
                     variant="secondary"
                     onClick={() => setRegisterEvent(event)}
                   >
-                    {canWrite ? "Open event" : "Register"}
+                    {canWrite
+                      ? "Manage event"
+                      : event.myRegistration && event.myRegistration.status !== "CANCELLED"
+                        ? "View registration"
+                        : event.requiresRegistration
+                          ? event.registrationOpen ? "Register" : "Registration closed"
+                          : "Event details"}
                   </Button>
                   {canWrite && (
                     <Button
@@ -1663,6 +1702,14 @@ export function LiveEventsPage() {
             min="1"
             required
           />
+          <label className="field">
+            <span>Event registration</span>
+            <select name="requiresRegistration" defaultValue="true">
+              <option value="true">Members can register</option>
+              <option value="false">No registration needed</option>
+            </select>
+          </label>
+          <Field name="registrationDeadline" label="Registration deadline (optional)" type="datetime-local" />
           <label className="field" htmlFor="event-attendance-requirement">
             <span>Attendance expectation</span>
             <select id="event-attendance-requirement" name="attendance_requirement" defaultValue="REQUIRED">
@@ -1721,7 +1768,7 @@ export function LiveEventsPage() {
       <Modal
         open={Boolean(registerEvent)}
         onClose={() => setRegisterEvent(null)}
-        title={canWrite ? "Event details" : "Confirm registration"}
+        title={canWrite ? "Event details" : registerEvent?.myRegistration ? "Your registration" : "Event details"}
         description={registerEvent?.title}
         footer={
           <>
@@ -1729,14 +1776,24 @@ export function LiveEventsPage() {
               Cancel
             </Button>
             {!canWrite && (
-              <Button
-                loading={register.isPending}
-                onClick={() =>
-                  registerEvent && register.mutate(registerEvent.id)
-                }
-              >
-                Confirm registration
-              </Button>
+              registerEvent?.myRegistration && registerEvent.myRegistration.status !== "CANCELLED" ? (
+                <Button
+                  variant="danger"
+                  loading={cancelRegistration.isPending}
+                  onClick={() => registerEvent && cancelRegistration.mutate(registerEvent.id)}
+                >
+                  Cancel registration
+                </Button>
+              ) : (
+                registerEvent?.requiresRegistration && registerEvent.registrationOpen && user?.role === "member" && (
+                  <Button
+                    loading={register.isPending}
+                    onClick={() => registerEvent && register.mutate(registerEvent.id)}
+                  >
+                    Register for event
+                  </Button>
+                )
+              )
             )}
           </>
         }
@@ -1754,18 +1811,51 @@ export function LiveEventsPage() {
             <small>Venue</small>
             <strong>{registerEvent?.venue}</strong>
           </div>
-          <div>
-            <small>Availability</small>
-            <strong>
-              {registerEvent
-                ? registerEvent.capacity - registerEvent.registered
-                : 0}{" "}
-              places
-            </strong>
-          </div>
+          {registerEvent?.capacity != null && (
+            <div>
+              <small>Places remaining</small>
+              <strong>{Math.max(0, registerEvent.capacity - registerEvent.registered)}</strong>
+            </div>
+          )}
         </div>
+        {registerEvent?.myRegistration && registerEvent.myRegistration.status !== "CANCELLED" && (
+          <p role="status">
+            You are {registerEvent.myRegistration.status === "WAITLISTED" ? "on the waitlist" : "registered"} for this event.
+          </p>
+        )}
+        {!canWrite && registerEvent?.myRegistration?.status === "CANCELLED" && (
+          <p role="status">Your previous registration was cancelled. You can register again while registration is open.</p>
+        )}
+        {!canWrite && registerEvent?.requiresRegistration && !registerEvent.registrationOpen && (!registerEvent.myRegistration || registerEvent.myRegistration.status === "CANCELLED") && (
+          <p>Registration is closed for this event.</p>
+        )}
+        {!canWrite && registerEvent && !registerEvent.requiresRegistration && (
+          <p>This event does not require advance registration.</p>
+        )}
+        {!canWrite && user?.role !== "member" && registerEvent?.requiresRegistration && (
+          <p>Only active member accounts can register for events.</p>
+        )}
         {register.isError && (
           <div className="form-error">{message(register.error)}</div>
+        )}
+        {cancelRegistration.isError && (
+          <div className="form-error">{message(cancelRegistration.error)}</div>
+        )}
+        {canWrite && registerEvent?.requiresRegistration && (
+          <section className="event-registration-roster" aria-label="Event attendee list">
+            <h3>Attendee list</h3>
+            {attendees.isPending ? <p>Loading registrations…</p> : null}
+            {attendees.isError ? <ErrorState description={message(attendees.error)} onRetry={() => void attendees.refetch()} /> : null}
+            {attendees.data?.data.length === 0 ? <p>No one has registered yet.</p> : null}
+            {attendees.data?.data.map((attendee) => (
+              <article key={attendee.id}>
+                <strong>{attendee.name}</strong>
+                <Badge tone={attendee.status === "WAITLISTED" ? "warning" : "success"}>
+                  {attendee.status === "WAITLISTED" ? "Waitlisted" : "Confirmed"}
+                </Badge>
+              </article>
+            ))}
+          </section>
         )}
       </Modal>
     </>

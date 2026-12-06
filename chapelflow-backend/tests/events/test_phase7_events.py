@@ -95,6 +95,48 @@ class TestEventRegistrationCapacityAndWaitlist:
         )
         return generate_event_schedules(event)[0]
 
+    def test_member_registers_self_cancels_and_manager_sees_scoped_roster(self, api_client, branch_a, member_a, events_admin):
+        from common.constants.roles import Roles, PermissionCodes
+
+        _grant(Roles.MEMBER, PermissionCodes.EVENTS_VIEW)
+        schedule = self._make_event(branch_a, capacity=5)
+        event = schedule.event
+        member_a.community = "STAFF"
+        member_a.save(update_fields=["community"])
+        member_user = _member_user(member_a, branch_a)
+
+        api_client.force_authenticate(user=member_user)
+        registered = api_client.post(f"/api/v1/events/{event.id}/register/", {}, format="json")
+        assert registered.status_code == 201
+        assert registered.data["data"]["status"] == "CONFIRMED"
+        detail = api_client.get(f"/api/v1/events/{event.id}/")
+        assert detail.data["data"]["my_registration"]["status"] == "CONFIRMED"
+        roster_denied = api_client.get(f"/api/v1/events/{event.id}/registrations/")
+        assert roster_denied.status_code == 403
+        api_client.force_authenticate(user=events_admin)
+        manager_roster = api_client.get(f"/api/v1/events/{event.id}/registrations/")
+        assert manager_roster.status_code == 200
+        assert manager_roster.data["data"][0]["name"] == member_a.full_name
+
+        other_member = type(member_a).objects.create(
+            branch=branch_a, first_name="Another", last_name="Member",
+        )
+        api_client.force_authenticate(user=member_user)
+        denied_impersonation = api_client.post("/api/v1/event-registrations/", {
+            "schedule": str(schedule.id), "member": str(other_member.id),
+        }, format="json")
+        assert denied_impersonation.status_code == 403
+
+        cancelled = api_client.delete(f"/api/v1/events/{event.id}/registration/")
+        assert cancelled.status_code == 200
+        detail = api_client.get(f"/api/v1/events/{event.id}/")
+        assert detail.data["data"]["my_registration"]["status"] == "CANCELLED"
+
+        api_client.force_authenticate(user=events_admin)
+        roster = api_client.get(f"/api/v1/events/{event.id}/registrations/")
+        assert roster.status_code == 200
+        assert roster.data["data"] == []
+
     def test_registration_within_capacity_is_confirmed(self, api_client, branch_a, member_a):
         from common.constants.roles import Roles, PermissionCodes
         _grant(Roles.MEMBER, PermissionCodes.EVENTS_VIEW)
