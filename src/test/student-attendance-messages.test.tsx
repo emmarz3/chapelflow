@@ -1,15 +1,22 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StudentAttendancePassPage } from "../features/student-attendance-pass";
 
-const queryMocks = vi.hoisted(() => ({
-  useQuery: vi.fn(),
-  useMutation: vi.fn(),
+const attendanceMocks = vi.hoisted(() => ({
+  pass: vi.fn(),
+  history: vi.fn(),
+  studentScan: vi.fn(),
+  studentCode: vi.fn(),
 }));
 
-vi.mock("@tanstack/react-query", () => ({
-  useQuery: queryMocks.useQuery,
-  useMutation: queryMocks.useMutation,
+vi.mock("../services/chapelflow", () => ({
+  attendanceService: {
+    pass: attendanceMocks.pass,
+    history: attendanceMocks.history,
+    studentScan: attendanceMocks.studentScan,
+    studentCode: attendanceMocks.studentCode,
+  },
 }));
 
 vi.mock("../lib/use-qr-scanner", () => ({
@@ -38,37 +45,33 @@ const passResponse = {
 
 describe("student attendance feedback", () => {
   beforeEach(() => {
-    queryMocks.useQuery
-      .mockReset()
-      .mockReturnValueOnce({
-        isPending: false,
-        isError: false,
-        data: passResponse,
-        refetch: vi.fn(),
-      })
-      .mockReturnValueOnce({
-        isPending: false,
-        isError: false,
-        data: [],
-        refetch: vi.fn(),
-      });
-    queryMocks.useMutation.mockReset().mockReturnValue({
-      mutate: vi.fn(),
-      isPending: false,
-      isError: false,
-    });
+    attendanceMocks.pass.mockReset().mockResolvedValue({ data: passResponse });
+    attendanceMocks.history.mockReset().mockResolvedValue({ data: [] });
+    attendanceMocks.studentScan.mockReset();
+    attendanceMocks.studentCode.mockReset();
   });
 
   it("renders attendance-process validation messages in the animated message region", async () => {
-    render(<StudentAttendancePassPage />);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
 
-    const recoveryForm = document.querySelector(".chapel-pass__recovery");
-    expect(recoveryForm).toBeTruthy();
-    fireEvent.submit(recoveryForm!);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <StudentAttendancePassPage />
+      </QueryClientProvider>,
+    );
+
+    const recoveryForm = await screen.findByText("Can’t scan the QR?");
+    const form = recoveryForm.closest("form");
+    expect(form).toBeTruthy();
+    fireEvent.submit(form!);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The attendance window is not open yet.",
     );
-    expect(document.querySelector('[data-animated="attendance-error-message"]')).toBeInTheDocument();
+    expect(
+      document.querySelector('[data-animated="attendance-error-message"]'),
+    ).toBeInTheDocument();
   });
 });
