@@ -169,7 +169,7 @@
   padding: 0;
   background: transparent;
 }
-.usher-workspace__content .usher-checkpoint__card { margin: 0 0 20px; }
+.usher-workspace__content .usher-checkpoint__card { margin: 0 auto 20px; }
 .usher-workspace__footer {
   display: flex;
   justify-content: space-between;
