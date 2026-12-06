@@ -62,7 +62,7 @@ export function UsherQrPanel({ open, onClose }: UsherQrPanelProps) {
       <button
         className="usher-qr-panel__scrim"
         type="button"
-        aria-label="Close QR codes panel"
+        aria-label="Dismiss QR panel backdrop"
         tabIndex={open ? 0 : -1}
         hidden={!open}
         onClick={onClose}
