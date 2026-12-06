@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { UsherWebsiteQrPage, CHAPELFLOW_PUBLIC_URL } from "../features/usher-website-qr";
+import { CHAPELFLOW_PUBLIC_URL } from "../features/usher-website-qr";
 import { UsherPortalShell } from "../features/usher-portal-shell";
 
 const qrMock = vi.hoisted(() => ({ toDataURL: vi.fn() }));
@@ -9,47 +9,67 @@ const authMock = vi.hoisted(() => ({ logout: vi.fn(), user: { id: "usher-1", nam
 
 vi.mock("qrcode", () => ({ default: { toDataURL: qrMock.toDataURL } }));
 vi.mock("../features/auth-context", () => ({ useAuth: () => authMock }));
+vi.mock("../features/usher-attendance", () => ({
+  UsherCheckpointQr: () => <div data-testid="live-attendance-qr">Existing live attendance QR</div>,
+}));
 
-describe("Usher QR Centre", () => {
+function renderUsherWorkspace() {
+  return render(
+    <MemoryRouter initialEntries={["/usher/attendance"]}>
+      <Routes>
+        <Route path="/usher" element={<UsherPortalShell />}>
+          <Route path="attendance" element={<div>Attendance scanner area</div>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe("Attendance Usher QR side panel", () => {
   beforeEach(() => {
     qrMock.toDataURL.mockReset();
     qrMock.toDataURL.mockResolvedValue("data:image/png;base64,dGVzdA==");
     authMock.logout.mockReset();
   });
 
-  it("generates a permanent QR for the public ChapelFlow URL", async () => {
-    render(<MemoryRouter><UsherWebsiteQrPage /></MemoryRouter>);
-    expect(await screen.findByRole("img", { name: /official chapelFlow website/i })).toBeInTheDocument();
+  it("opens one side panel containing only the permanent website QR and live attendance QR", async () => {
+    renderUsherWorkspace();
+
+    fireEvent.click(screen.getByRole("button", { name: /open qr codes/i }));
+
+    const panel = await screen.findByRole("dialog", { name: "QR Codes" });
+    expect(await screen.findByRole("img", { name: /official chapelflow website/i })).toBeInTheDocument();
     expect(qrMock.toDataURL).toHaveBeenCalledWith(
       CHAPELFLOW_PUBLIC_URL,
-      expect.objectContaining({ errorCorrectionLevel: "H", width: 720 }),
+      expect.objectContaining({ errorCorrectionLevel: "H", width: 420 }),
     );
-    expect(screen.getByText("chapelflow-cuc.vercel.app")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /download qr image/i })).toHaveAttribute("download", "chapelflow-website-qr.png");
+    expect(screen.getByRole("heading", { name: "Website QR" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Attendance QR" })).toBeInTheDocument();
+    expect(withinPanelSectionCount(panel)).toBe(2);
+    expect(screen.getByTestId("live-attendance-qr")).toBeInTheDocument();
+    expect(screen.getByText("Attendance scanner area")).toBeInTheDocument();
+    expect(screen.queryByText(/QR Centre/i)).not.toBeInTheDocument();
   });
 
-  it("copies the public website link from the QR actions panel", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    render(<MemoryRouter><UsherWebsiteQrPage /></MemoryRouter>);
-    fireEvent.click(screen.getByRole("button", { name: /copy website link/i }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(CHAPELFLOW_PUBLIC_URL));
-    expect(await screen.findByText("ChapelFlow link copied.")).toBeInTheDocument();
+  it("closes with the panel close control and restores the page", async () => {
+    renderUsherWorkspace();
+    fireEvent.click(screen.getByRole("button", { name: /open qr codes/i }));
+    expect(await screen.findByRole("dialog", { name: "QR Codes" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /close qr codes panel/i }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "QR Codes" })).not.toBeInTheDocument());
   });
 
-  it("shows only the QR Centre navigation for usher workspace routes", () => {
-    render(
-      <MemoryRouter initialEntries={["/usher/website-qr"]}>
-        <Routes>
-          <Route path="/usher" element={<UsherPortalShell />}>
-            <Route path="website-qr" element={<div>Website QR route content</div>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
-    );
-    expect(screen.getByRole("navigation", { name: "QR Centre" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /website access qr/i })).toHaveAttribute("href", "/usher/website-qr");
-    expect(screen.getByRole("link", { name: /attendance qr/i })).toHaveAttribute("href", "/usher/attendance");
-    expect(screen.getByText("Website QR route content")).toBeInTheDocument();
+  it("closes when Escape is pressed", async () => {
+    renderUsherWorkspace();
+    fireEvent.click(screen.getByRole("button", { name: /open qr codes/i }));
+    expect(await screen.findByRole("dialog", { name: "QR Codes" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "QR Codes" })).not.toBeInTheDocument());
   });
 });
+
+function withinPanelSectionCount(panel: HTMLElement) {
+  return panel.querySelectorAll(".usher-qr-panel__section").length;
+}
