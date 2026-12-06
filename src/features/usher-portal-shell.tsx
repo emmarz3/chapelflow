@@ -1,20 +1,18 @@
 import {
-  ChevronDown,
   ChevronLeft,
-  Globe,
   LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   QrCode,
-  ScanQrCode,
   UserRound,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import { Brand } from "../components/ui";
 import { useAuth } from "./auth-context";
+import { UsherQrPanel } from "./usher-qr-panel";
 import "./usher-portal-shell.css";
 
 export function UsherPortalShell() {
@@ -22,21 +20,17 @@ export function UsherPortalShell() {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [qrExpanded, setQrExpanded] = useState(true);
-  const isWebsiteQr = location.pathname === "/usher/website-qr";
-  const pageTitle = isWebsiteQr ? "Website Access QR" : "Attendance QR";
+  const [qrPanelOpen, setQrPanelOpen] = useState(false);
+  const closeQrPanel = useCallback(() => setQrPanelOpen(false), []);
 
   useEffect(() => {
     setMobileOpen(false);
-  }, [location.pathname]);
-
-  useEffect(() => {
-    if (location.pathname.startsWith("/usher/")) setQrExpanded(true);
+    setQrPanelOpen(false);
   }, [location.pathname]);
 
   return (
-    <div className={`usher-workspace${collapsed ? " usher-workspace--collapsed" : ""}`}>
-      <aside className={`usher-sidebar${mobileOpen ? " usher-sidebar--open" : ""}`} aria-label="Attendance usher navigation">
+    <div className={"usher-workspace" + (collapsed ? " usher-workspace--collapsed" : "")}>
+      <aside className={"usher-sidebar" + (mobileOpen ? " usher-sidebar--open" : "")} aria-label="Attendance usher account">
         <div className="usher-sidebar__brand">
           <Brand />
           <button className="usher-sidebar__mobile-close" type="button" aria-label="Close navigation" onClick={() => setMobileOpen(false)}>
@@ -45,32 +39,7 @@ export function UsherPortalShell() {
         </div>
 
         <div className="usher-sidebar__workspace">
-          <span className="usher-sidebar__eyebrow">USHER WORKSPACE</span>
-          <button
-            className="usher-sidebar__group"
-            type="button"
-            aria-expanded={qrExpanded}
-            aria-controls="usher-qr-submenu"
-            onClick={() => setQrExpanded((expanded) => !expanded)}
-            title={collapsed ? "QR Centre" : undefined}
-          >
-            <QrCode aria-hidden="true" />
-            <span>QR Centre</span>
-            <ChevronDown className={qrExpanded ? "is-expanded" : ""} aria-hidden="true" />
-          </button>
-
-          {qrExpanded && (
-            <nav id="usher-qr-submenu" className="usher-sidebar__submenu" aria-label="QR Centre">
-              <NavLink to="/usher/website-qr" className={({ isActive }) => `usher-sidebar__link${isActive ? " is-active" : ""}`} title={collapsed ? "Website Access QR" : undefined}>
-                <Globe aria-hidden="true" />
-                <span>Website Access QR</span>
-              </NavLink>
-              <NavLink to="/usher/attendance" className={({ isActive }) => `usher-sidebar__link${isActive ? " is-active" : ""}`} title={collapsed ? "Attendance QR" : undefined}>
-                <ScanQrCode aria-hidden="true" />
-                <span>Attendance QR</span>
-              </NavLink>
-            </nav>
-          )}
+          <span className="usher-sidebar__eyebrow">ATTENDANCE USHER</span>
         </div>
 
         <div className="usher-sidebar__footer">
@@ -97,8 +66,8 @@ export function UsherPortalShell() {
             <Menu />
           </button>
           <div className="usher-topbar__title">
-            <span>QR CENTRE</span>
-            <h1>{pageTitle}</h1>
+            <span>ATTENDANCE WORKSPACE</span>
+            <h1>Attendance Usher</h1>
           </div>
           <div className="usher-topbar__account">
             <span className="usher-topbar__avatar" aria-hidden="true">{user?.initials || "AU"}</span>
@@ -107,6 +76,18 @@ export function UsherPortalShell() {
               <small>Attendance Usher</small>
             </span>
           </div>
+          <button
+            className="usher-topbar__qr-trigger"
+            type="button"
+            aria-label="Open QR codes"
+            aria-haspopup="dialog"
+            aria-expanded={qrPanelOpen}
+            aria-controls="usher-qr-panel"
+            onClick={() => setQrPanelOpen(true)}
+          >
+            <QrCode aria-hidden="true" />
+            <span>QR Codes</span>
+          </button>
         </header>
 
         <main className="usher-workspace__content">
@@ -117,6 +98,8 @@ export function UsherPortalShell() {
           <Link to="/" target="_blank" rel="noreferrer">Visit public website <ChevronLeft aria-hidden="true" /></Link>
         </footer>
       </div>
+
+      <UsherQrPanel open={qrPanelOpen} onClose={closeQrPanel} />
     </div>
   );
 }

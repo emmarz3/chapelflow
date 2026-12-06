@@ -1,0 +1,193 @@
+.usher-qr-panel__scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 109;
+  border: 0;
+  background: rgba(18, 12, 28, .48);
+  cursor: default;
+}
+.usher-qr-panel__scrim[hidden] { display: none !important; }
+.usher-qr-panel {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 110;
+  display: flex;
+  width: min(440px, 100vw);
+  height: 100dvh;
+  flex-direction: column;
+  overflow: hidden;
+  border-left: 1px solid var(--border, #e8e2ee);
+  background: var(--surface-raised, #fff);
+  color: var(--text, #241d2d);
+  box-shadow: -18px 0 55px rgba(24, 12, 39, .2);
+  transform: translateX(102%);
+  visibility: hidden;
+  transition: transform .24s ease, visibility .24s ease;
+}
+.usher-qr-panel.is-open {
+  transform: translateX(0);
+  visibility: visible;
+}
+.usher-qr-panel__header {
+  display: flex;
+  min-height: 72px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border, #e8e2ee);
+}
+.usher-qr-panel__header h2 {
+  margin: 0;
+  color: var(--text, #241d2d);
+  font-size: 18px;
+  font-weight: 850;
+  letter-spacing: -.02em;
+}
+.usher-qr-panel__close {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--border, #e8e2ee);
+  border-radius: 12px;
+  background: var(--surface-subtle, #f7f4fa);
+  color: var(--text, #342b40);
+  cursor: pointer;
+}
+.usher-qr-panel__close svg { width: 18px; height: 18px; }
+.usher-qr-panel__content {
+  display: grid;
+  gap: 16px;
+  overflow-y: auto;
+  padding: 18px;
+}
+.usher-qr-panel__section {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border, #e8e2ee);
+  border-radius: 18px;
+  background: var(--surface-raised, #fff);
+}
+.usher-qr-panel__section h3 {
+  width: 100%;
+  margin: 0;
+  color: var(--text, #241d2d);
+  font-size: 14px;
+  font-weight: 800;
+}
+.usher-qr-panel__website-frame {
+  display: grid;
+  width: min(100%, 232px);
+  aspect-ratio: 1;
+  place-items: center;
+  padding: 10px;
+  border: 1px solid #eee8f4;
+  border-radius: 14px;
+  background: #fff;
+}
+.usher-qr-panel__website-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.usher-qr-panel__placeholder {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  color: #6d6479;
+  font-size: 11px;
+  text-align: center;
+}
+.usher-qr-panel__placeholder svg { width: 34px; height: 34px; color: #45256c; }
+.usher-qr-panel__section > .usher-checkpoint__card--panel {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text, #241d2d);
+  box-shadow: none;
+}
+.usher-checkpoint__card--panel .usher-checkpoint__qr {
+  display: grid;
+  width: min(100%, 232px);
+  aspect-ratio: 1;
+  place-items: center;
+  margin: 0 auto 10px;
+  padding: 10px;
+  border: 1px solid #eee8f4;
+  border-radius: 14px;
+  background: #fff;
+}
+.usher-checkpoint__card--panel .usher-checkpoint__qr img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.usher-checkpoint__card--panel .usher-checkpoint__manual-code {
+  width: 100%;
+  margin: 0;
+}
+.usher-checkpoint__card--panel .usher-checkpoint__countdown {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--text-soft, #6d6479);
+  font-size: 11px;
+}
+.usher-checkpoint__card--panel .usher-checkpoint__countdown svg { width: 14px; height: 14px; }
+.usher-qr-panel button:focus-visible {
+  outline: 3px solid var(--focus, #8b5cf6);
+  outline-offset: 3px;
+}
+[data-theme="dark"] .usher-qr-panel__section {
+  background: var(--surface-raised, #211c2b);
+}
+[data-theme="dark"] .usher-qr-panel__website-frame,
+[data-theme="dark"] .usher-checkpoint__card--panel .usher-checkpoint__qr {
+  border-color: #4a3b5d;
+  background: #fff;
+}
+[data-theme="dark"] .usher-qr-panel__placeholder { color: #c0b6cf; }
+@media (max-width: 560px) {
+  .usher-qr-panel { width: 100vw; }
+  .usher-qr-panel__content { gap: 12px; padding: 14px; }
+  .usher-qr-panel__section { padding: 14px; }
+  .usher-qr-panel__website-frame,
+  .usher-checkpoint__card--panel .usher-checkpoint__qr { width: min(100%, 208px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .usher-qr-panel { transition: none; }
+}
+
+.usher-qr-panel__loading,
+.usher-qr-panel__error {
+  width: 100%;
+  margin: 0;
+  padding: 14px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+.usher-qr-panel__loading {
+  background: var(--surface-subtle, #f7f4fa);
+  color: var(--text-soft, #6d6479);
+}
+.usher-qr-panel__error {
+  background: #fff1f2;
+  color: #9f2632;
+}

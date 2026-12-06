@@ -236,3 +236,39 @@
   .usher-workspace__footer { flex-direction: column; padding: 14px 16px; }
   .usher-workspace__content .usher-checkpoint__card { padding: 22px 16px; border-radius: 20px; }
 }
+
+.usher-topbar__qr-trigger {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin-left: auto;
+  padding: 0 14px;
+  border: 1px solid #d8cce9;
+  border-radius: 12px;
+  background: #f4effa;
+  color: #45256c;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.usher-topbar__qr-trigger svg { width: 18px; height: 18px; }
+.usher-topbar__qr-trigger:hover { background: #ece2f7; }
+.usher-topbar__qr-trigger:focus-visible {
+  outline: 3px solid var(--focus, #8b5cf6);
+  outline-offset: 3px;
+}
+[data-theme="dark"] .usher-topbar__qr-trigger {
+  border-color: #5b4773;
+  background: #342440;
+  color: #f5edff;
+}
+@media (max-width: 900px) {
+  .usher-topbar__qr-trigger { margin-left: auto; }
+}
+@media (max-width: 560px) {
+  .usher-topbar__qr-trigger { gap: 7px; padding-inline: 11px; font-size: 11px; }
+  .usher-topbar__qr-trigger svg { width: 17px; height: 17px; }
+}

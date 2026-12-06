@@ -22,7 +22,6 @@ import { AttendanceKioskPage } from "../features/attendance-kiosk";
 import { StudentAttendancePassPage } from "../features/student-attendance-pass";
 import { UsherAttendancePage } from "../features/usher-attendance";
 import { UsherPortalShell } from "../features/usher-portal-shell";
-import { UsherWebsiteQrPage } from "../features/usher-website-qr";
 import { InstitutionalAccountsPage } from "../features/institutional-accounts";
 import { LaunchResetPage } from "../features/launch-reset";
 import { AdminOperationsPage } from "../features/admin-operations";
@@ -511,7 +510,6 @@ export function App() {
               <Route path="/usher" element={<UsherPortalShell />}>
                 <Route index element={<Navigate to="/usher/attendance" replace />} />
                 <Route path="attendance" element={<UsherAttendancePage />} />
-                <Route path="website-qr" element={<UsherWebsiteQrPage />} />
               </Route>
             </Route>
 
