@@ -2,7 +2,28 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
 
-afterEach(cleanup);
+const pendingAnimationFrames = new Map<number, number>();
+
+if (typeof window !== "undefined" && typeof window.requestAnimationFrame !== "function") {
+  window.requestAnimationFrame = (callback) => {
+    const frameId = window.setTimeout(() => {
+      pendingAnimationFrames.delete(frameId);
+      callback(window.performance.now());
+    }, 16);
+    pendingAnimationFrames.set(frameId, frameId);
+    return frameId;
+  };
+  window.cancelAnimationFrame = (frameId) => {
+    window.clearTimeout(frameId);
+    pendingAnimationFrames.delete(frameId);
+  };
+}
+
+afterEach(() => {
+  cleanup();
+  for (const timer of pendingAnimationFrames.values()) window.clearTimeout(timer);
+  pendingAnimationFrames.clear();
+});
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();

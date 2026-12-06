@@ -1,4 +1,9 @@
 import { API_BASE_URL, api, downloadAuthenticatedPdf } from "../lib/api";
+import type {
+  OnboardingProgress,
+  OnboardingProgressResponse,
+  OnboardingProgressUpdate,
+} from "../features/onboarding/onboarding-types";
 import { isDemoMode } from "../lib/fixtures";
 import type {
   AttendanceRecord,
@@ -359,6 +364,12 @@ export const authService = {
   },
   profileBio: () => api.get<{ data: { bio: string } }>("/account/profile/bio"),
   updateProfileBio: (bio: string) => api.patch<{ data: { bio: string } }>("/account/profile/bio", { bio }),
+};
+
+export const onboardingService = {
+  progress: () => api.get<OnboardingProgressResponse>("/onboarding/progress/"),
+  save: (update: OnboardingProgressUpdate) =>
+    api.patch<{ data: OnboardingProgress }>("/onboarding/progress/", update),
 };
 
 export interface StudentProfile {

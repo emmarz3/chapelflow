@@ -48,6 +48,9 @@ import {
 import type { Permission, Role, User } from "../types/domain";
 import { authService, communityService, notificationService } from "../services/chapelflow";
 import { ApprovedAdPaymentNotice, DashboardAdPopup } from "./advertising";
+import { GuidedOnboarding } from "./onboarding/guided-onboarding";
+import { selectOnboardingTour } from "./onboarding/onboarding-config";
+import { ContextualTaskGuides } from "./onboarding/contextual-task-guides";
 import "./sidebar-signout.css";
 
 interface NavItem {
@@ -405,6 +408,11 @@ export function PortalShell() {
   }, [theme]);
   useEffect(() => setMobileOpen(false), [location.pathname]);
   useEffect(() => {
+    const openForTour = () => setMobileOpen(true);
+    window.addEventListener("chapelflow:onboarding-open-navigation", openForTour);
+    return () => window.removeEventListener("chapelflow:onboarding-open-navigation", openForTour);
+  }, []);
+  useEffect(() => {
     const openSearch = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -471,7 +479,7 @@ export function PortalShell() {
             <X />
           </button>
         </div>
-        <nav aria-label="Portal navigation">
+        <nav aria-label="Portal navigation" data-tour="portal-navigation">
           {visibleGroups.map((group) => (
             <div className="nav-group" key={group.label}>
               <small>{collapsed ? "" : group.label}</small>
@@ -481,6 +489,7 @@ export function PortalShell() {
                   key={`${group.label}-${item.label}`}
                   to={item.path}
                   title={collapsed ? item.label : undefined}
+                  data-tour={`navigation:${item.path}`}
                 >
                   {item.icon}
                   <span>{item.label}</span>
@@ -528,6 +537,7 @@ export function PortalShell() {
         <header className="topbar">
           <button
             className="icon-button topbar__menu"
+            data-tour="mobile-navigation-toggle"
             onClick={() => setMobileOpen(true)}
             aria-label="Open navigation"
           >
@@ -570,8 +580,10 @@ export function PortalShell() {
             >
               {theme === "light" ? <Moon /> : <Sun />}
             </button>
+            <ContextualTaskGuides />
             <button
               className="icon-button notification-button"
+              data-tour="notification-toggle"
               aria-label="Notifications"
               onClick={() => setNotificationsOpen((value) => !value)}
             >
@@ -580,6 +592,7 @@ export function PortalShell() {
             </button>
             <button
               className="profile-button"
+              data-tour="profile-menu-toggle"
               type="button"
               aria-expanded={profileOpen}
               aria-haspopup="menu"
@@ -597,6 +610,10 @@ export function PortalShell() {
             <div className="profile-menu">
               <Link to="/app/account" onClick={() => setProfileOpen(false)}>Profile picture</Link>
               <Link to={accountMenuItem.path}>{accountMenuItem.label}</Link>
+              {selectOnboardingTour(user) && <button type="button" onClick={() => {
+                setProfileOpen(false);
+                window.dispatchEvent(new Event("chapelflow:onboarding-replay"));
+              }}>Take a Dashboard Tour</button>}
               {isDemoMode && (
                 <label>
                   Preview role
@@ -629,6 +646,7 @@ export function PortalShell() {
         <nav
           className="mobile-bottom-nav"
           aria-label="Dashboard and chapel navigation"
+          data-tour="mobile-bottom-navigation"
         >
           <NavLink to="/">
             <House />
@@ -656,6 +674,7 @@ export function PortalShell() {
         {(location.pathname === "/app" || location.pathname === "/app/admin/dashboard") && !isDemoMode && online && <DashboardAdPopup userId={user.id} />}
       </div>
       {user.role !== "member" && <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />}
+      <GuidedOnboarding />
     </div>
   );
 }
