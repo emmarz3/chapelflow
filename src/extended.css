@@ -1597,3 +1597,66 @@
   .content-page > .page-header h1 { max-width: 100%; font-size: clamp(36px, 10vw, 52px); overflow-wrap: anywhere; }
   .content-page > .page-header p:last-child { font-size: 15px; }
 }
+
+
+/* Password recovery contacts: obvious, accessible tap-to-call options. */
+.account-recovery-contacts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.account-recovery-contact {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-subtle);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color .18s ease, transform .18s ease, background .18s ease;
+}
+.account-recovery-contact:hover {
+  transform: translateY(-2px);
+  border-color: var(--purple-400);
+  background: var(--purple-50);
+}
+.account-recovery-contact:focus-visible {
+  outline: 3px solid var(--focus, var(--purple-500));
+  outline-offset: 3px;
+}
+.account-recovery-contact__name {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.account-recovery-contact strong {
+  color: var(--purple-800);
+  font-size: clamp(16px, 2vw, 20px);
+  letter-spacing: .02em;
+}
+.account-recovery-contact small {
+  color: var(--text-soft);
+  font-size: 11px;
+}
+[data-theme="dark"] .account-recovery-contact:hover {
+  background: var(--surface);
+}
+[data-theme="dark"] .account-recovery-contact strong {
+  color: var(--purple-300, #d6c1f5);
+}
+.attendance-message--animated,
+.attendance-message-backdrop {
+  will-change: opacity, transform;
+}
+@media (max-width: 520px) {
+  .account-recovery-contacts { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-recovery-contact { transition: none; }
+  .account-recovery-contact:hover { transform: none; }
+  .attendance-message--animated,
+  .attendance-message-backdrop { will-change: auto; }
+}

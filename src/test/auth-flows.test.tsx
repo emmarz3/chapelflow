@@ -44,14 +44,16 @@ function renderWithProviders(ui: React.ReactNode, initialEntries: string[] = ["/
 afterEach(() => vi.unstubAllGlobals());
 
 describe("authentication recovery flows", () => {
-  it("directs forgotten-password users to the Super Admin without exposing passwords", () => {
+  it("shows the named password-recovery contacts with tap-to-call links", () => {
     render(
       <MemoryRouter>
         <ForgotPasswordPage />
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("heading", { name: /contact the super admin/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /contact chapelflow support/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /emmanuel.*07025305441/i })).toHaveAttribute("href", "tel:+2347025305441");
+    expect(screen.getByRole("link", { name: /damilare.*08154762367/i })).toHaveAttribute("href", "tel:+2348154762367");
     expect(screen.getByText(/existing password cannot be viewed by anyone/i)).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
