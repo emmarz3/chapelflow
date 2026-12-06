@@ -6,6 +6,7 @@ import {
   EyeOff,
   LockKeyhole,
   Mail,
+  MessageCircle,
   ShieldCheck,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -860,6 +861,10 @@ export function RegisterPage() {
   );
 }
 
+const supportWhatsAppMessage = encodeURIComponent(
+  "Hello, I need assistance with ChapelFlow. Please let me know how you can help. Thank you.",
+);
+
 export function ForgotPasswordPage() {
   return (
     <div className="auth-card">
@@ -870,21 +875,31 @@ export function ForgotPasswordPage() {
         <p className="eyebrow">Account recovery</p>
         <h1>Contact ChapelFlow Support</h1>
         <p>
-          To reset your password, contact Emmanuel or Damilare using the
-          numbers below. They will help you recover access to your account.
+          Chat with Emmanuel or Damilare on WhatsApp for password recovery or
+          any other ChapelFlow support issue.
         </p>
       </div>
 
-      <section className="account-recovery-contacts" aria-label="Password recovery contacts">
-        <a className="account-recovery-contact" href="tel:+2347025305441">
+      <section className="account-recovery-contacts" aria-label="ChapelFlow WhatsApp support contacts">
+        <a
+          className="account-recovery-contact"
+          href={`https://wa.me/2347025305441?text=${supportWhatsAppMessage}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           <span className="account-recovery-contact__name">Emmanuel</span>
           <strong>07025305441</strong>
-          <small>Tap to call</small>
+          <small><MessageCircle size={15} aria-hidden="true" /> Chat on WhatsApp</small>
         </a>
-        <a className="account-recovery-contact" href="tel:+2348154762367">
+        <a
+          className="account-recovery-contact"
+          href={`https://wa.me/2348154762367?text=${supportWhatsAppMessage}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           <span className="account-recovery-contact__name">Damilare</span>
           <strong>08154762367</strong>
-          <small>Tap to call</small>
+          <small><MessageCircle size={15} aria-hidden="true" /> Chat on WhatsApp</small>
         </a>
       </section>
 
