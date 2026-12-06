@@ -58,8 +58,8 @@ describe("authentication recovery flows", () => {
     expect(screen.getByRole("heading", { name: /contact chapelflow support/i })).toBeInTheDocument();
     expect(emmanuelLink).toHaveAttribute("href", expect.stringContaining("https://wa.me/2347025305441?text="));
     expect(damilareLink).toHaveAttribute("href", expect.stringContaining("https://wa.me/2348154762367?text="));
-    expect(decodeURIComponent(emmanuelLink.getAttribute("href")!.split("?text=")[1])).toBe(expectedMessage);
-    expect(decodeURIComponent(damilareLink.getAttribute("href")!.split("?text=")[1])).toBe(expectedMessage);
+    expect(new URL(emmanuelLink.getAttribute("href")!).searchParams.get("text")).toBe(expectedMessage);
+    expect(new URL(damilareLink.getAttribute("href")!).searchParams.get("text")).toBe(expectedMessage);
     expect(emmanuelLink).toHaveAttribute("target", "_blank");
     expect(emmanuelLink).toHaveAttribute("rel", "noopener noreferrer");
     expect(screen.getByText(/existing password cannot be viewed by anyone/i)).toBeInTheDocument();
