@@ -13,6 +13,8 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { motion } from "framer-motion";
+import { useReducedMotionPreference } from "../components/motion/motion-system";
 import { Link } from "react-router-dom";
 import { Badge, Button, ErrorState, LoadingState, PageHeader, useToast } from "../components/ui";
 import { attendanceService, authService, communityService, eventService, notificationService, studentContentService } from "../services/chapelflow";
@@ -65,6 +67,7 @@ function attendanceHistoryTone(record: AttendanceHistoryEntry): "neutral" | "suc
 
 export function StudentDashboardPage() {
   const { user } = useAuth();
+  const reduceMotion = useReducedMotionPreference();
   const pass = useQuery({
     queryKey: ["attendance-pass"],
     queryFn: async () => (await attendanceService.pass()).data,
@@ -108,14 +111,21 @@ export function StudentDashboardPage() {
         <Link to="/app/notifications" className="icon-button" aria-label="Open notifications"><Bell /></Link>
       </section>
 
-      <section className="student-attendance-card">
+      <motion.section
+        key={`${session?.id ?? "no-session"}-${state}`}
+        className="student-attendance-card"
+        data-animated="attendance-checkpoint"
+        initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: reduceMotion ? 0 : 0.42, ease: "easeOut" }}
+      >
         <div>
           <p className="eyebrow">Attendance checkpoint</p>
           <h2>{session?.title || "No service is open right now"}</h2>
           <p><Clock3 /> {displayDate(session?.opens_at)}</p>
           <div>
-            <Badge tone={stateTone[state] ?? "neutral"}>{session ? state : "upcoming"}</Badge>
-            {session && <Badge tone={session.attendance_requirement === "OPTIONAL" ? "neutral" : "warning"}>{session.attendance_requirement === "OPTIONAL" ? "Voluntary event" : "Compulsory service"}</Badge>}
+            <motion.span key={state} data-animated="attendance-status" initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.24 }}><Badge tone={stateTone[state] ?? "neutral"}>{session ? state : "upcoming"}</Badge></motion.span>
+            {session && <motion.span key={session.attendance_requirement} data-animated="attendance-requirement" initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.24, delay: reduceMotion ? 0 : 0.05 }}><Badge tone={session.attendance_requirement === "OPTIONAL" ? "neutral" : "warning"}>{session.attendance_requirement === "OPTIONAL" ? "Voluntary event" : "Compulsory service"}</Badge></motion.span>}
           </div>
         </div>
         <div className="student-attendance-card__action">
@@ -123,13 +133,13 @@ export function StudentDashboardPage() {
           <Link className="button button--primary" to="/app/chapel-pass">Scan usher QR</Link>
           <small>Camera access is requested only when you open the scanner.</small>
         </div>
-      </section>
+      </motion.section>
 
       <section className="student-summary-grid" aria-label="Your attendance summary">
-        <article><small>Compulsory services attended</small><strong>{summary?.attended_services ?? records.filter((record) => record.attendance_requirement !== "OPTIONAL" && ["present", "late"].includes(record.status.toLowerCase())).length}</strong><p>Official required services only</p></article>
-        <article><small>Voluntary events attended</small><strong>{summary?.voluntary_sessions_attended ?? records.filter((record) => record.attendance_requirement === "OPTIONAL" && ["present", "late"].includes(record.status.toLowerCase())).length}</strong><p>Optional chapel participation</p></article>
-        <article><small>Current status</small><strong>{session ? state : "Upcoming"}</strong><p>{session ? "For the current chapel service" : "No active attendance window"}</p></article>
-        <article><small>Compulsory attendance rate</small><strong>{summary?.percentage == null ? "—" : `${summary.percentage}%`}</strong><p>{summary ? `${summary.missed_services} missed of ${summary.total_services} required services` : "Shown after completed required services are available."}</p></article>
+        <motion.article data-animated="attendance-summary" initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.36, delay: reduceMotion ? 0 : 0.04 }}><small>Compulsory services attended</small><strong>{summary?.attended_services ?? records.filter((record) => record.attendance_requirement !== "OPTIONAL" && ["present", "late"].includes(record.status.toLowerCase())).length}</strong><p>Official required services only</p></motion.article>
+        <motion.article data-animated="attendance-summary" initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.36, delay: reduceMotion ? 0 : 0.09 }}><small>Voluntary events attended</small><strong>{summary?.voluntary_sessions_attended ?? records.filter((record) => record.attendance_requirement === "OPTIONAL" && ["present", "late"].includes(record.status.toLowerCase())).length}</strong><p>Optional chapel participation</p></motion.article>
+        <motion.article data-animated="attendance-summary" initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.36, delay: reduceMotion ? 0 : 0.14 }}><small>Current status</small><strong>{session ? state : "Upcoming"}</strong><p>{session ? "For the current chapel service" : "No active attendance window"}</p></motion.article>
+        <motion.article data-animated="attendance-summary" initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.36, delay: reduceMotion ? 0 : 0.19 }}><small>Compulsory attendance rate</small><strong>{summary?.percentage == null ? "—" : `${summary.percentage}%`}</strong><p>{summary ? `${summary.missed_services} missed of ${summary.total_services} required services` : "Shown after completed required services are available."}</p></motion.article>
       </section>
 
       <section className="student-giving-prompt">
@@ -146,7 +156,7 @@ export function StudentDashboardPage() {
       <div className="student-content-grid">
         <section className="panel">
           <header className="panel-heading"><div><h2>Recent attendance</h2><p>Only your own records are shown here.</p></div><Link className="text-link" to="/app/my-attendance">View history</Link></header>
-          {records.length ? <div className="student-record-list">{records.slice(0, 4).map((record) => <article key={`${record.recorded_at}-${record.title}`}><CheckCircle2 /><div><strong>{record.title}</strong><small>{displayDate(record.recorded_at)}</small></div><Badge tone={attendanceHistoryTone(record)}>{attendanceHistoryLabel(record)}</Badge></article>)}</div> : <p className="empty-copy">Your completed attendance will appear here after you scan a live usher QR.</p>}
+          {records.length ? <div className="student-record-list">{records.slice(0, 4).map((record, index) => <motion.article key={`${record.recorded_at}-${record.title}`} data-animated="attendance-record" initial={reduceMotion ? false : { opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: reduceMotion ? 0 : 0.3, delay: reduceMotion ? 0 : index * 0.055 }}><CheckCircle2 /><div><strong>{record.title}</strong><small>{displayDate(record.recorded_at)}</small></div><motion.span key={record.status} initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: reduceMotion ? 0 : 0.22 }}><Badge tone={attendanceHistoryTone(record)}>{attendanceHistoryLabel(record)}</Badge></motion.span></motion.article>)}</div> : <motion.p className="empty-copy" data-animated="attendance-empty-message" initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.3 }}>Your completed attendance will appear here after you scan a live usher QR.</motion.p>}
         </section>
         <section className="panel">
           <header className="panel-heading"><div><h2>Upcoming activity</h2><p>Chapel events open to you.</p></div><Link className="text-link" to="/app/events">View schedule</Link></header>
@@ -233,6 +243,7 @@ function CommunityCard({ label, name, unread }: { label: string; name: string; u
 }
 
 export function StudentAttendanceHistoryPage() {
+  const reduceMotion = useReducedMotionPreference();
   const history = useQuery({
     queryKey: ["attendance-history", "me"],
     queryFn: async () => (await attendanceService.history()).data,
@@ -240,7 +251,7 @@ export function StudentAttendanceHistoryPage() {
   });
   if (history.isPending) return <LoadingState label="Loading your attendance history" />;
   if (history.isError) return <ErrorState description={history.error.message} onRetry={() => void history.refetch()} />;
-  return <><PageHeader eyebrow="Personal record" title="My attendance" description="Your compulsory attendance and voluntary chapel participation are shown separately." /><section className="panel student-history-panel">{history.data.length ? history.data.map((record) => <article key={("session_id" in record && record.session_id) ? record.session_id : `${record.recorded_at}-${record.title}`}>{record.status.toLowerCase() === "not_attended" ? <Clock3 /> : <CheckCircle2 />}<div><strong>{record.title}</strong><small>{displayDate(record.recorded_at)} · {record.attendance_requirement === "OPTIONAL" ? "Voluntary event" : "Compulsory service"}</small></div><Badge tone={attendanceHistoryTone(record)}>{attendanceHistoryLabel(record)}</Badge></article>) : <p className="empty-copy">You have no completed attendance records yet.</p>}</section></>;
+  return <><PageHeader eyebrow="Personal record" title="My attendance" description="Your compulsory attendance and voluntary chapel participation are shown separately." /><section className="panel student-history-panel">{history.data.length ? history.data.map((record, index) => <motion.article key={("session_id" in record && record.session_id) ? record.session_id : `${record.recorded_at}-${record.title}`} data-animated="attendance-history-record" initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.3, delay: reduceMotion ? 0 : index * 0.045 }}>{record.status.toLowerCase() === "not_attended" ? <Clock3 /> : <CheckCircle2 />}<div><strong>{record.title}</strong><small>{displayDate(record.recorded_at)} · {record.attendance_requirement === "OPTIONAL" ? "Voluntary event" : "Compulsory service"}</small></div><motion.span key={record.status} initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: reduceMotion ? 0 : 0.22 }}><Badge tone={attendanceHistoryTone(record)}>{attendanceHistoryLabel(record)}</Badge></motion.span></motion.article>) : <motion.p className="empty-copy" data-animated="attendance-history-empty" initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.3 }}>You have no completed attendance records yet.</motion.p>}</section></>;
 }
 
 export function StudentNotificationsPage() {
