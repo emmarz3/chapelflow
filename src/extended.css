@@ -1599,7 +1599,7 @@
 }
 
 
-/* Password recovery contacts: obvious, accessible tap-to-call options. */
+/* Password recovery contacts: clear, accessible WhatsApp support options. */
 .account-recovery-contacts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1638,14 +1638,21 @@
   letter-spacing: .02em;
 }
 .account-recovery-contact small {
-  color: var(--text-soft);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #128c7e;
   font-size: 11px;
+  font-weight: 700;
 }
 [data-theme="dark"] .account-recovery-contact:hover {
   background: var(--surface);
 }
 [data-theme="dark"] .account-recovery-contact strong {
   color: var(--purple-300, #d6c1f5);
+}
+[data-theme="dark"] .account-recovery-contact small {
+  color: #25d366;
 }
 .attendance-message--animated,
 .attendance-message-backdrop {
