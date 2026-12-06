@@ -9,7 +9,7 @@ import { ApiError } from "../lib/api";
 import { attendanceService } from "../services/chapelflow";
 import { useAuth } from "./auth-context";
 
-export function UsherCheckpointQr({ compact = false, expectedSessionId }: { compact?: boolean; expectedSessionId?: string }) {
+export function UsherCheckpointQr({ compact = false, expectedSessionId, panel = false }: { compact?: boolean; expectedSessionId?: string; panel?: boolean }) {
   const { user } = useAuth();
   const [now, setNow] = useState(Date.now());
   const [image, setImage] = useState("");
@@ -53,19 +53,19 @@ export function UsherCheckpointQr({ compact = false, expectedSessionId }: { comp
     return () => { active = false; };
   }, [data, user]);
 
-  if (isPending) return <LoadingState label="Preparing your secure attendance checkpoint" />;
-  if (isError) return <ErrorState description={error.message} onRetry={() => void refetch()} />;
+  if (isPending) return panel ? <p className="usher-qr-panel__loading" role="status">Preparing live attendance QR…</p> : <LoadingState label="Preparing your secure attendance checkpoint" />;
+  if (isError) return panel ? <p className="usher-qr-panel__error" role="alert">{error.message}</p> : <ErrorState description={error.message} onRetry={() => void refetch()} />;
   if (expectedSessionId && data.session.id !== expectedSessionId)
-    return <ErrorState description="The live checkpoint belongs to a different attendance session." onRetry={() => void refetch()} />;
+    return panel ? <p className="usher-qr-panel__error" role="alert">The live checkpoint belongs to a different attendance session.</p> : <ErrorState description="The live checkpoint belongs to a different attendance session." onRetry={() => void refetch()} />;
 
   return (
-    <section className={`usher-checkpoint__card${compact ? " usher-checkpoint__card--compact" : ""}`} aria-live="polite">
-      <div className="usher-checkpoint__status"><Wifi /> Live checkpoint</div>
-      <p className="eyebrow">{data.checkpoint_name}</p>
-      <h2>{data.session.label || "Chapel service attendance"}</h2>
+    <section className={"usher-checkpoint__card" + (compact ? " usher-checkpoint__card--compact" : "") + (panel ? " usher-checkpoint__card--panel" : "")} aria-live="polite">
+      {!panel && <div className="usher-checkpoint__status"><Wifi /> Live checkpoint</div>}
+      {!panel && <p className="eyebrow">{data.checkpoint_name}</p>}
+      {!panel && <h2>{data.session.label || "Chapel service attendance"}</h2>}
       {!compact && <p>Students can scan the QR or enter its matching 6-digit code. Both are unique to this checkpoint and expire every 20 seconds.</p>}
-      <p><strong>{data.successful_scans}</strong> successful scans at this checkpoint</p>
-      {data.session.window_closes_at && <p>Attendance window closes {new Date(data.session.window_closes_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.</p>}
+      {!panel && <p><strong>{data.successful_scans}</strong> successful scans at this checkpoint</p>}
+      {!panel && data.session.window_closes_at && <p>Attendance window closes {new Date(data.session.window_closes_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.</p>}
       <div className="usher-checkpoint__qr">
         {image ? <img src={image} alt="Live attendance QR code for students to scan" /> : <QrCode aria-hidden="true" />}
       </div>
@@ -75,7 +75,7 @@ export function UsherCheckpointQr({ compact = false, expectedSessionId }: { comp
         <span>Enter this 6-digit code in ChapelFlow. It rotates with the QR.</span>
       </div>
       <strong className="usher-checkpoint__countdown"><Clock3 /> Refreshes in {secondsLeft}s</strong>
-      <small>Token rotation: {data.rotation_seconds}s</small>
+      {!panel && <small>Token rotation: {data.rotation_seconds}s</small>}
       {!compact && <Button variant="secondary" icon={<RefreshCw />} onClick={() => void refetch()}>Refresh now</Button>}
     </section>
   );
@@ -121,7 +121,6 @@ export function UsherAttendancePage() {
   const { videoRef, permissionError, cameras, selectedCameraId, selectCamera } = useQrScanner((token) => { void onScan(token); }, scanning);
   return (
     <main className="usher-checkpoint">
-      <UsherCheckpointQr />
       <section className="usher-checkpoint__card" aria-live="polite">
         <h2>Scan a student identity pass</h2>
         <p>Open this page online during the service. If the connection drops, scan students' personal ChapelFlow QR codes here and keep this tab open until they synchronize.</p>
