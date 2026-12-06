@@ -868,18 +868,31 @@ export function ForgotPasswordPage() {
           <Mail />
         </span>
         <p className="eyebrow">Account recovery</p>
-        <h1>Contact the Super Admin</h1>
+        <h1>Contact ChapelFlow Support</h1>
         <p>
-          Ask the ChapelFlow Super Admin to reset your account. They will give
-          you a temporary password that must be changed immediately after you
-          sign in.
+          To reset your password, contact Emmanuel or Damilare using the
+          numbers below. They will help you recover access to your account.
         </p>
       </div>
+
+      <section className="account-recovery-contacts" aria-label="Password recovery contacts">
+        <a className="account-recovery-contact" href="tel:+2347025305441">
+          <span className="account-recovery-contact__name">Emmanuel</span>
+          <strong>07025305441</strong>
+          <small>Tap to call</small>
+        </a>
+        <a className="account-recovery-contact" href="tel:+2348154762367">
+          <span className="account-recovery-contact__name">Damilare</span>
+          <strong>08154762367</strong>
+          <small>Tap to call</small>
+        </a>
+      </section>
+
       <div className="security-note">
         <ShieldCheck />
         <p>
-          Your existing password cannot be viewed by anyone. The Super Admin
-          can only replace it with a temporary password.
+          Your existing password cannot be viewed by anyone. Our support
+          contacts can guide you through a secure password reset.
         </p>
       </div>
       <Link className="button button--secondary full-button" to="/login">
