@@ -44,7 +44,7 @@ function renderWithProviders(ui: React.ReactNode, initialEntries: string[] = ["/
 afterEach(() => vi.unstubAllGlobals());
 
 describe("authentication recovery flows", () => {
-  it("shows the named password-recovery contacts with tap-to-call links", () => {
+  it("shows password-recovery support contacts as WhatsApp links with a general prefilled message", () => {
     render(
       <MemoryRouter>
         <ForgotPasswordPage />
@@ -52,8 +52,19 @@ describe("authentication recovery flows", () => {
     );
 
     expect(screen.getByRole("heading", { name: /contact chapelflow support/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /emmanuel.*07025305441/i })).toHaveAttribute("href", "tel:+2347025305441");
-    expect(screen.getByRole("link", { name: /damilare.*08154762367/i })).toHaveAttribute("href", "tel:+2348154762367");
+    const emmanuelLink = screen.getByRole("link", { name: /emmanuel.*07025305441.*chat on whatsapp/i });
+    const damilareLink = screen.getByRole("link", { name: /damilare.*08154762367.*chat on whatsapp/i });
+    for (const [link, phone] of [[emmanuelLink, "2347025305441"], [damilareLink, "2348154762367"]] as const) {
+      const url = new URL(link.getAttribute("href") || "");
+      expect(url.origin).toBe("https://wa.me");
+      expect(url.pathname).toBe(`/${phone}`);
+      expect(url.searchParams.get("text")).toBe(
+        "Hello ChapelFlow Support, I need assistance with ChapelFlow. Please let me know how you can help. Thank you.",
+      );
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+    expect(screen.queryByRole("link", { name: /tap to call/i })).not.toBeInTheDocument();
     expect(screen.getByText(/existing password cannot be viewed by anyone/i)).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
