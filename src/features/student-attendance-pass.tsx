@@ -1,4 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "framer-motion";
+import { useReducedMotionPreference } from "../components/motion/motion-system";
 import {
   Camera,
   CheckCircle2,
@@ -19,6 +21,7 @@ import { useQrScanner } from "../lib/use-qr-scanner";
 import { attendanceService } from "../services/chapelflow";
 
 export function StudentAttendancePassPage() {
+  const reduceMotion = useReducedMotionPreference();
   const [scanning, setScanning] = useState(false);
   const [manualToken, setManualToken] = useState("");
   const [message, setMessage] = useState<{
@@ -110,16 +113,41 @@ export function StudentAttendancePassPage() {
         description="Scan the live usher QR or enter its rotating 6-digit code if your camera is unavailable."
       />
       <section className="chapel-pass">
-        {message?.tone === "success" && (
-          <div className="modal-backdrop" role="presentation">
-            <section className="modal attendance-success" role="alertdialog" aria-modal="true" aria-labelledby="attendance-success-title">
-              <CheckCircle2 aria-hidden="true" />
-              <h2 id="attendance-success-title">{message.text.includes("saved on this device") ? "Attendance saved offline" : "Attendance successfully recorded"}</h2>
-              <p>{message.text}</p>
-              <Button onClick={() => setMessage(null)}>Done</Button>
-            </section>
-          </div>
-        )}
+        <AnimatePresence>
+          {message?.tone === "success" && (
+            <motion.div
+              className="modal-backdrop attendance-message-backdrop"
+              role="presentation"
+              data-animated="attendance-success-message"
+              initial={reduceMotion ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reduceMotion ? 0 : 0.2 }}
+            >
+              <motion.section
+                className="modal attendance-success"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="attendance-success-title"
+                initial={reduceMotion ? false : { opacity: 0, y: 18, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 10, scale: 0.98 }}
+                transition={{ duration: reduceMotion ? 0 : 0.28, ease: "easeOut" }}
+              >
+                <CheckCircle2 aria-hidden="true" />
+                <h2 id="attendance-success-title">
+                  {message.text.includes("saved on this device")
+                    ? "Attendance saved offline"
+                    : /already recorded/i.test(message.text)
+                      ? "Attendance already recorded"
+                      : "Attendance successfully recorded"}
+                </h2>
+                <p>{message.text}</p>
+                <Button onClick={() => setMessage(null)}>Done</Button>
+              </motion.section>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <header>
           <div className="chapel-pass__mark">
             <QrCode aria-hidden="true" />
@@ -187,16 +215,24 @@ export function StudentAttendancePassPage() {
             </Button>
           </div>
         </div>
-        {message && (
-          <p
-            className={`form-note form-note--${message.tone}`}
-            role="status"
-            aria-live="polite"
-          >
-            <>{message.tone === "success" ? <CheckCircle2 aria-hidden="true" /> : <XCircle aria-hidden="true" />}</>{" "}
-            {message.text}
-          </p>
-        )}
+        <AnimatePresence mode="wait" initial={false}>
+          {message?.tone === "danger" && (
+            <motion.p
+              key={message.text}
+              className="form-note form-note--danger attendance-message--animated"
+              role="alert"
+              aria-live="assertive"
+              data-animated="attendance-error-message"
+              initial={reduceMotion ? false : { opacity: 0, y: 10, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.99 }}
+              transition={{ duration: reduceMotion ? 0 : 0.24, ease: "easeOut" }}
+            >
+              <XCircle aria-hidden="true" />
+              {message.text}
+            </motion.p>
+          )}
+        </AnimatePresence>
         <form
           className="chapel-pass__recovery"
           onSubmit={(event) => {
@@ -282,7 +318,7 @@ export function StudentAttendancePassPage() {
             </thead>
             <tbody>
               {history.data.map((record) => (
-                <tr key={`${record.title}-${record.recorded_at}`}>
+                <motion.tr key={`${record.title}-${record.recorded_at}`} data-animated="attendance-pass-history-record" initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.28 }}>
                   <td>
                     <strong>{record.title}</strong>
                   </td>
@@ -291,16 +327,16 @@ export function StudentAttendancePassPage() {
                   <td>
                     <Badge tone="success">{record.status}</Badge>
                   </td>
-                </tr>
+                </motion.tr>
               ))}
             </tbody>
           </table>
         ) : (
-          <div className="empty-state">
+          <motion.div className="empty-state" data-animated="attendance-pass-empty" initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.28 }}>
             <QrCode aria-hidden="true" />
             <h3>No attendance yet</h3>
             <p>Your completed chapel check-ins will appear here.</p>
-          </div>
+          </motion.div>
         )}
       </section>
     </div>
