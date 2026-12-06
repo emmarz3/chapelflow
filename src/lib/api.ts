@@ -301,7 +301,11 @@ export const api = {
 export async function downloadAuthenticatedPdf(path: string, filename: string) {
   const request = () => fetch(`${API_BASE_URL}${path}`, {
     credentials: "include",
-    headers: { Accept: "application/pdf" },
+    // This endpoint returns a raw Django HttpResponse PDF, not a DRF PDF
+    // renderer. Accept: application/pdf causes DRF to reject it with 406
+    // before the export action runs because PDF is not a configured renderer.
+    // Accept any response here, then verify the actual MIME type below.
+    headers: { Accept: "*/*" },
   });
   let response = await request();
   if (response.status === 401 && await refreshSession()) response = await request();
