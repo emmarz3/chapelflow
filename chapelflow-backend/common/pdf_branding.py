@@ -1,5 +1,6 @@
 """Shared ChapelFlow and chapel branding for generated PDFs."""
 
+import logging
 from pathlib import Path
 
 from django.conf import settings
@@ -9,6 +10,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
 
+logger = logging.getLogger(__name__)
 ASSET_DIR = Path(settings.BASE_DIR) / "common" / "assets"
 _FONTS_REGISTERED = False
 
@@ -25,6 +27,37 @@ def register_pdf_fonts():
     _FONTS_REGISTERED = True
 
 
+def _draw_optional_logo(canvas, path, x, y, *, width=42, height=42):
+    """Draw a decorative logo when its asset is present and readable.
+
+    Logo files are optional. Git LFS pointers can occasionally be packaged
+    instead of the real image bytes by a deployment builder; an invalid logo
+    must never prevent an otherwise valid report from being downloaded.
+    """
+    if not path.is_file():
+        return False
+
+    try:
+        canvas.drawImage(
+            ImageReader(str(path)),
+            x,
+            y,
+            width=width,
+            height=height,
+            preserveAspectRatio=True,
+            mask="auto",
+            anchor="c",
+        )
+    except (OSError, ValueError, TypeError) as exc:
+        logger.warning(
+            "Skipping unavailable PDF logo %s: %s",
+            path.name,
+            exc,
+        )
+        return False
+    return True
+
+
 def draw_branded_page(canvas, document, *, title, subtitle=""):
     """Draw both organization logos, report identity, and page footer."""
     page_width, page_height = document.pagesize
@@ -37,12 +70,8 @@ def draw_branded_page(canvas, document, *, title, subtitle=""):
 
     chapel_logo = ASSET_DIR / "chrisland-university-chapel.png"
     chapelflow_logo = ASSET_DIR / "chapelflow-brand.jpg"
-    if chapel_logo.exists():
-        canvas.drawImage(ImageReader(str(chapel_logo)), left, top - 42, width=42, height=42,
-                         preserveAspectRatio=True, mask="auto", anchor="c")
-    if chapelflow_logo.exists():
-        canvas.drawImage(ImageReader(str(chapelflow_logo)), right - 46, top - 42, width=42, height=42,
-                         preserveAspectRatio=True, mask="auto", anchor="c")
+    _draw_optional_logo(canvas, chapel_logo, left, top - 42)
+    _draw_optional_logo(canvas, chapelflow_logo, right - 46, top - 42)
 
     canvas.setFillColor(colors.white)
     canvas.setFont("ChapelFlow-Bold" if _FONTS_REGISTERED else "Helvetica-Bold", 13)
