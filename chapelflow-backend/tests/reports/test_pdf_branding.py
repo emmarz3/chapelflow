@@ -16,13 +16,20 @@ def test_report_pdf_repeats_available_logos_on_every_page(monkeypatch):
     )
 
     image_calls = Counter()
+    page_numbers = set()
     original_draw_image = canvas_module.Canvas.drawImage
+    original_draw_string = canvas_module.Canvas.drawString
 
     def count_image_draws(canvas, *args, **kwargs):
         image_calls[canvas.getPageNumber()] += 1
         return original_draw_image(canvas, *args, **kwargs)
 
+    def count_page_numbers(canvas, *args, **kwargs):
+        page_numbers.add(canvas.getPageNumber())
+        return original_draw_string(canvas, *args, **kwargs)
+
     monkeypatch.setattr(canvas_module.Canvas, "drawImage", count_image_draws)
+    monkeypatch.setattr(canvas_module.Canvas, "drawString", count_page_numbers)
     rows = [
         {"name": f"Chinólú {index}", "detail": "A structured event report record."}
         for index in range(100)
@@ -30,5 +37,5 @@ def test_report_pdf_repeats_available_logos_on_every_page(monkeypatch):
     content = export_rows_pdf(rows, title="Attendee report")
 
     assert content.startswith(b"%PDF-")
-    assert len(image_calls) > 1
-    assert all(count == expected_logo_count for count in image_calls.values())
+    assert len(page_numbers) > 1
+    assert all(image_calls[page] == expected_logo_count for page in page_numbers)
