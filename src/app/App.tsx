@@ -1,67 +1,11 @@
-import { AccountProfilePage } from "../features/profile-photo";
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { PwaPrompt } from "../components/pwa-prompt";
 import { OfflineAttendanceSync } from "../components/offline-attendance-sync";
 import { ChapelFlowIntro } from "../components/intro/chapelflow-intro";
 import { RouteScrollManager } from "../components/route-scroll";
-import { ToastProvider } from "../components/ui";
-import {
-  AuthLayout,
-  AuthNoticePage,
-  ForgotPasswordPage,
-  LoginPage,
-  OtpPage,
-  RequiredPasswordChangePage,
-  RegisterPage,
-  ResetPasswordPage,
-  SuperAdminSetupPage,
-  VerifyEmailPage,
-} from "../features/auth-pages";
-import { AttendanceKioskPage } from "../features/attendance-kiosk";
-import { StudentAttendancePassPage } from "../features/student-attendance-pass";
-import { UsherAttendancePage } from "../features/usher-attendance";
-import { UsherPortalShell } from "../features/usher-portal-shell";
-import { InstitutionalAccountsPage } from "../features/institutional-accounts";
-import { LaunchResetPage } from "../features/launch-reset";
-import { AdminOperationsPage } from "../features/admin-operations";
-import { RoleOperationsPage } from "../features/role-operations";
-import { GivingPage } from "../features/giving-page";
-import { UpperRoomPage } from "../features/upper-room";
-import { CommunitySafetyPage } from "../features/moderation";
-import { NotificationSettingsPage } from "../features/notification-settings";
-import { GalleryPage } from "../features/gallery-page";
-import { AdvertisePage, AdvertisingAdminPage, AdsDirectoryPage } from "../features/advertising";
-import { CommunityOversightPage, LeadershipNoticesPage, LeadershipNoticePage } from "../features/leadership-channel";
-import {
-  StudentAttendanceHistoryPage,
-  StudentAnnouncementsPage,
-  StudentIdentityPassPage,
-  StudentJoinCommunityPage,
-  StudentNotificationsPage,
-  StudentProfilePage,
-} from "../features/student-portal";
-import { StudentProfileEditorPage } from "../features/student-profile-editor";
-import {
-  AccessDeniedPage,
-  NotFoundPage,
-  PortalShell,
-  ProtectedRoute,
-  StudentOnlyRoute,
-} from "../features/portal-shell";
-import {
-  AboutPage,
-  FellowshipPage,
-  UnitsPage,
-  CookieConsent,
-  HomePage,
-  LegalPage,
-  PublicContentPage,
-  PublicDetailPage,
-  PublicInfoPage,
-  PublicLayout,
-  StudentLeadersPage,
-} from "../features/public-site";
+import { ToastProvider } from "../components/toast-provider";
+import { CookieConsent } from "../features/cookie-consent";
 import {
   ErrorBoundary,
   ErrorIndexPage,
@@ -70,76 +14,66 @@ import {
   ERROR_REGISTRY,
 } from "../features/error-pages";
 
-const DashboardPage = lazy(() =>
-  import("../features/portal-pages").then((module) => ({
-    default: module.DashboardPage,
-  })),
-);
-const MembersPage = lazy(() =>
-  import("../features/portal-pages").then((module) => ({
-    default: module.MembersPage,
-  })),
-);
-const AttendancePage = lazy(() =>
-  import("../features/portal-pages").then((module) => ({
-    default: module.AttendancePage,
-  })),
-);
-const EventsPage = lazy(() =>
-  import("../features/portal-pages").then((module) => ({
-    default: module.EventsPage,
-  })),
-);
-const OperationsPage = lazy(() =>
-  import("../features/portal-pages").then((module) => ({
-    default: module.OperationsPage,
-  })),
-);
-const AnalyticsPage = lazy(() =>
-  import("../features/portal-pages").then((module) => ({
-    default: module.AnalyticsPage,
-  })),
-);
-const CommunitiesPage = lazy(() =>
-  import("../features/community-pages").then((module) => ({
-    default: module.CommunitiesPage,
-  })),
-);
-const CommunityWorkspacePage = lazy(() =>
-  import("../features/community-pages").then((module) => ({
-    default: module.CommunityWorkspacePage,
-  })),
-);
-const LeadershipDirectoryPage = lazy(() =>
-  import("../features/community-pages").then((module) => ({
-    default: module.LeadershipDirectoryPage,
-  })),
-);
-const CommunityAdminPage = lazy(() =>
-  import("../features/community-pages").then((module) => ({
-    default: module.CommunityAdminPage,
-  })),
-);
-const LeadershipAdminPage = lazy(() =>
-  import("../features/community-pages").then((module) => ({
-    default: module.LeadershipAdminPage,
-  })),
-);
-const FinanceWorkspacePage = lazy(() =>
-  import("../features/ministry-workspaces").then((module) => ({
-    default: module.FinanceWorkspacePage,
-  })),
-);
-const VolunteerWorkspacePage = lazy(() =>
-  import("../features/ministry-workspaces").then((module) => ({
-    default: module.VolunteerWorkspacePage,
-  })),
-);
-const CareWorkspacePage = lazy(() =>
-  import("../features/ministry-workspaces").then((module) => ({
-    default: module.CareWorkspacePage,
-  })),
-);
+// Route modules stay outside the initial application bundle. Every page still
+// renders under the shared Suspense boundary below and preserves its existing
+// route-level guards and layouts.
+const AccountProfilePage = lazy(() => import("../features/profile-photo").then((m) => ({ default: m.AccountProfilePage })));
+const AuthLayout = lazy(() => import("../features/auth-pages").then((m) => ({ default: m.AuthLayout })));
+const AuthNoticePage = lazy(() => import("../features/auth-pages").then((m) => ({ default: m.AuthNoticePage })));
+const ForgotPasswordPage = lazy(() => import("../features/auth-pages").then((m) => ({ default: m.ForgotPasswordPage })));
+const LoginPage = lazy(() => import("../features/auth-pages").then((m) => ({ default: m.LoginPage })));
+const OtpPage = lazy(() => import("../features/auth-pages").then((m) => ({ default: m.OtpPage })));
+const RequiredPasswordChangePage = lazy(() => import("../features/auth-pages").then((m) => ({ default: m.RequiredPasswordChangePage })));
+const RegisterPage = lazy(() => import("../features/auth-pages").then((m) => ({ default: m.RegisterPage })));
+const ResetPasswordPage = lazy(() => import("../features/auth-pages").then((m) => ({ default: m.ResetPasswordPage })));
+const SuperAdminSetupPage = lazy(() => import("../features/auth-pages").then((m) => ({ default: m.SuperAdminSetupPage })));
+const VerifyEmailPage = lazy(() => import("../features/auth-pages").then((m) => ({ default: m.VerifyEmailPage })));
+
+const AttendanceKioskPage = lazy(() => import("../features/attendance-kiosk").then((m) => ({ default: m.AttendanceKioskPage })));
+const StudentAttendancePassPage = lazy(() => import("../features/student-attendance-pass").then((m) => ({ default: m.StudentAttendancePassPage })));
+const UsherAttendancePage = lazy(() => import("../features/usher-attendance").then((m) => ({ default: m.UsherAttendancePage })));
+const UsherPortalShell = lazy(() => import("../features/usher-portal-shell").then((m) => ({ default: m.UsherPortalShell })));
+const InstitutionalAccountsPage = lazy(() => import("../features/institutional-accounts").then((m) => ({ default: m.InstitutionalAccountsPage })));
+const LaunchResetPage = lazy(() => import("../features/launch-reset").then((m) => ({ default: m.LaunchResetPage })));
+const AdminOperationsPage = lazy(() => import("../features/admin-operations").then((m) => ({ default: m.AdminOperationsPage })));
+const RoleOperationsPage = lazy(() => import("../features/role-operations").then((m) => ({ default: m.RoleOperationsPage })));
+const GivingPage = lazy(() => import("../features/giving-page").then((m) => ({ default: m.GivingPage })));
+const UpperRoomPage = lazy(() => import("../features/upper-room").then((m) => ({ default: m.UpperRoomPage })));
+const CommunitySafetyPage = lazy(() => import("../features/moderation").then((m) => ({ default: m.CommunitySafetyPage })));
+const NotificationSettingsPage = lazy(() => import("../features/notification-settings").then((m) => ({ default: m.NotificationSettingsPage })));
+const GalleryPage = lazy(() => import("../features/gallery-page").then((m) => ({ default: m.GalleryPage })));
+
+const AdvertisePage = lazy(() => import("../features/advertising").then((m) => ({ default: m.AdvertisePage })));
+const AdvertisingAdminPage = lazy(() => import("../features/advertising").then((m) => ({ default: m.AdvertisingAdminPage })));
+const AdsDirectoryPage = lazy(() => import("../features/advertising").then((m) => ({ default: m.AdsDirectoryPage })));
+const CommunityOversightPage = lazy(() => import("../features/leadership-channel").then((m) => ({ default: m.CommunityOversightPage })));
+const LeadershipNoticesPage = lazy(() => import("../features/leadership-channel").then((m) => ({ default: m.LeadershipNoticesPage })));
+const LeadershipNoticePage = lazy(() => import("../features/leadership-channel").then((m) => ({ default: m.LeadershipNoticePage })));
+
+const StudentAttendanceHistoryPage = lazy(() => import("../features/student-portal").then((m) => ({ default: m.StudentAttendanceHistoryPage })));
+const StudentAnnouncementsPage = lazy(() => import("../features/student-portal").then((m) => ({ default: m.StudentAnnouncementsPage })));
+const StudentIdentityPassPage = lazy(() => import("../features/student-portal").then((m) => ({ default: m.StudentIdentityPassPage })));
+const StudentJoinCommunityPage = lazy(() => import("../features/student-portal").then((m) => ({ default: m.StudentJoinCommunityPage })));
+const StudentNotificationsPage = lazy(() => import("../features/student-portal").then((m) => ({ default: m.StudentNotificationsPage })));
+const StudentProfilePage = lazy(() => import("../features/student-portal").then((m) => ({ default: m.StudentProfilePage })));
+const StudentProfileEditorPage = lazy(() => import("../features/student-profile-editor").then((m) => ({ default: m.StudentProfileEditorPage })));
+
+const AccessDeniedPage = lazy(() => import("../features/portal-shell").then((m) => ({ default: m.AccessDeniedPage })));
+const NotFoundPage = lazy(() => import("../features/portal-shell").then((m) => ({ default: m.NotFoundPage })));
+const PortalShell = lazy(() => import("../features/portal-shell").then((m) => ({ default: m.PortalShell })));
+const ProtectedRoute = lazy(() => import("../features/portal-shell").then((m) => ({ default: m.ProtectedRoute })));
+const StudentOnlyRoute = lazy(() => import("../features/portal-shell").then((m) => ({ default: m.StudentOnlyRoute })));
+
+const AboutPage = lazy(() => import("../features/public-site").then((m) => ({ default: m.AboutPage })));
+const FellowshipPage = lazy(() => import("../features/public-site").then((m) => ({ default: m.FellowshipPage })));
+const UnitsPage = lazy(() => import("../features/public-site").then((m) => ({ default: m.UnitsPage })));
+const HomePage = lazy(() => import("../features/public-site").then((m) => ({ default: m.HomePage })));
+const LegalPage = lazy(() => import("../features/public-site").then((m) => ({ default: m.LegalPage })));
+const PublicContentPage = lazy(() => import("../features/public-site").then((m) => ({ default: m.PublicContentPage })));
+const PublicDetailPage = lazy(() => import("../features/public-site").then((m) => ({ default: m.PublicDetailPage })));
+const PublicInfoPage = lazy(() => import("../features/public-site").then((m) => ({ default: m.PublicInfoPage })));
+const PublicLayout = lazy(() => import("../features/public-site").then((m) => ({ default: m.PublicLayout })));
+const StudentLeadersPage = lazy(() => import("../features/public-site").then((m) => ({ default: m.StudentLeadersPage })));
 
 function RouteLoader() {
   return (
