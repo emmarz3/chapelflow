@@ -204,6 +204,7 @@ REST_FRAMEWORK = {
         "ads_checkout": "5/5min",
         "ads_image": "5/5min",
         "admin_destructive": "5/hour",
+        "performance_vitals": "30/min",
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
