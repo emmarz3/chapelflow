@@ -24,3 +24,15 @@ export function shouldPlayIntro(
   if (mode === "once" && permanentlySeen) return false;
   return true;
 }
+
+export function shouldLoadIntro(
+  pathname: string,
+  mode: IntroMode,
+  sessionSeen: boolean,
+  permanentlySeen: boolean,
+  isAuthenticated: boolean,
+  isTestEnvironment: boolean,
+) {
+  if (isAuthenticated || isTestEnvironment) return false;
+  return shouldPlayIntro(pathname, mode, sessionSeen, permanentlySeen);
+}

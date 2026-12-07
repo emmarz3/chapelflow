@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { PwaPrompt } from "../components/pwa-prompt";
 import { OfflineAttendanceSync } from "../components/offline-attendance-sync";
-import { ChapelFlowIntro } from "../components/intro/chapelflow-intro";
+import { ChapelFlowIntroGate } from "../components/intro/chapelflow-intro-gate";
 import { RouteScrollManager } from "../components/route-scroll";
 import { ToastProvider } from "../components/toast-provider";
 import { CookieConsent } from "../features/cookie-consent";
@@ -104,7 +104,7 @@ function RouteLoader() {
 export function App() {
   return (
     <>
-      <ChapelFlowIntro />
+      <ChapelFlowIntroGate />
       <RouteScrollManager />
       <ToastProvider>
         <ErrorBoundary>
