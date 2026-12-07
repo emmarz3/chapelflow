@@ -1,6 +1,6 @@
 import {
-  AlertCircle,
   Check,
+  AlertCircle,
   ChevronRight,
   LoaderCircle,
   Search,
@@ -8,11 +8,8 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  createContext,
-  useContext,
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -354,51 +351,7 @@ export function Modal({
   );
 }
 
-interface ToastItem {
-  id: number;
-  message: string;
-  tone: "success" | "error";
-}
-const ToastContext = createContext<
-  (message: string, tone?: ToastItem["tone"]) => void
->(() => undefined);
-export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const show = useMemo(
-    () =>
-      (message: string, tone: ToastItem["tone"] = "success") => {
-        const id = Date.now();
-        setToasts((items) => [...items, { id, message, tone }]);
-        window.setTimeout(
-          () => setToasts((items) => items.filter((item) => item.id !== id)),
-          4000,
-        );
-      },
-    [],
-  );
-  return (
-    <ToastContext.Provider value={show}>
-      {children}
-      <div className="toast-region" aria-live="polite">
-        <AnimatePresence>
-          {toasts.map((toast) => (
-            <motion.div
-              key={toast.id}
-              className={`toast toast--${toast.tone}`}
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 20 }}
-            >
-              {toast.tone === "success" ? <Check /> : <AlertCircle />}
-              <span>{toast.message}</span>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
-    </ToastContext.Provider>
-  );
-}
-export const useToast = () => useContext(ToastContext);
+export { ToastProvider, useToast } from "./toast-provider";
 
 export function SectionLink({ children }: { children: ReactNode }) {
   return (
