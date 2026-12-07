@@ -67,7 +67,9 @@ def test_s3_report_download_is_presigned_and_rejects_foreign_hosts(monkeypatch):
 @override_settings(AWS_USE_IAM_ROLE=True, AWS_S3_REGION_NAME="eu-west-2", AWS_ACCESS_KEY_ID="", AWS_SECRET_ACCESS_KEY="")
 def test_s3_uses_task_role_credentials(monkeypatch):
     import boto3
+    from apps.uploads import storage
 
+    storage._cached_s3_client.cache_clear()
     client_factory = Mock()
     monkeypatch.setattr(boto3, "client", client_factory)
     S3StorageService()._client()
@@ -75,6 +77,33 @@ def test_s3_uses_task_role_credentials(monkeypatch):
     assert client_factory.call_args.args == ("s3",)
     assert "aws_access_key_id" not in client_factory.call_args.kwargs
     assert "aws_secret_access_key" not in client_factory.call_args.kwargs
+    storage._cached_s3_client.cache_clear()
+
+
+@override_settings(
+    AWS_USE_IAM_ROLE=True,
+    AWS_S3_REGION_NAME="eu-west-2",
+    AWS_S3_ENDPOINT_URL="https://storage.example.test",
+    AWS_S3_ADDRESSING_STYLE="virtual",
+    AWS_ACCESS_KEY_ID="",
+    AWS_SECRET_ACCESS_KEY="",
+)
+def test_s3_client_is_reused_across_storage_service_instances(monkeypatch):
+    import boto3
+    from apps.uploads import storage
+
+    storage._cached_s3_client.cache_clear()
+    client = Mock()
+    client_factory = Mock(return_value=client)
+    monkeypatch.setattr(boto3, "client", client_factory)
+
+    first = S3StorageService()._client()
+    second = S3StorageService()._client()
+
+    assert first is client
+    assert second is client
+    client_factory.assert_called_once()
+    storage._cached_s3_client.cache_clear()
 
 
 def test_supabase_private_report_upload_fails_closed():
