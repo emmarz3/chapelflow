@@ -199,7 +199,8 @@ function startReporting(): () => void {
     if (interactionDurations.size) {
       const ordered = [...interactionDurations.values()].sort((a, b) => a - b);
       const p98Index = Math.max(0, Math.ceil(ordered.length * 0.98) - 1);
-      addMetric("INP", ordered[p98Index]);
+      const inpValue = ordered[p98Index];
+      if (inpValue !== undefined) addMetric("INP", inpValue);
     }
 
     for (const [metric, value] of metrics) {
