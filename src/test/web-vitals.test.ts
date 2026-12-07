@@ -7,7 +7,9 @@ class MockPerformanceObserver {
   options: PerformanceObserverInit | undefined;
   disconnect = vi.fn();
 
-  constructor(private readonly callback: (entries: PerformanceEntry[]) => void) {
+  constructor(
+    private readonly callback: (list: { getEntries: () => PerformanceEntry[] }) => void,
+  ) {
     MockPerformanceObserver.instances.push(this);
   }
 
@@ -16,7 +18,7 @@ class MockPerformanceObserver {
   }
 
   emit(entries: PerformanceEntry[]) {
-    this.callback(entries);
+    this.callback({ getEntries: () => entries });
   }
 }
 
