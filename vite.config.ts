@@ -78,7 +78,28 @@ export default defineConfig(({ mode }) => {
           navigateFallback: "/index.html",
           navigateFallbackDenylist: [/^\/api\//],
           globPatterns: ["**/*.{js,css,html,ico,svg,woff2}"],
+          // Keep the app shell precached, but defer large feature-only chunks
+          // until the corresponding feature is first used.
+          globIgnores: [
+            "**/fontkit.*.js",
+            "**/use-qr-scanner-*.js",
+            "**/vendor-charts-*.js",
+          ],
           runtimeCaching: [
+            {
+              urlPattern: ({ request, url }) =>
+                (request.destination === "script" || request.destination === "style") &&
+                url.origin === (globalThis as unknown as { location: { origin: string } }).location.origin &&
+                /^\/assets\/.+\.(?:js|css)$/.test(url.pathname),
+              handler: "CacheFirst",
+              options: {
+                cacheName: "chapelflow-feature-assets-v1",
+                expiration: {
+                  maxEntries: 100,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+              },
+            },
             {
               urlPattern: ({ request, url }) =>
                 request.destination === "image" &&
