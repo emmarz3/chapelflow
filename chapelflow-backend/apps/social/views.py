@@ -119,9 +119,25 @@ class SocialMediaView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):
+        # Do not reuse the complete feed queryset here. _posts_for() adds
+        # per-post like/comment aggregates and prefetches that are useful for a
+        # feed response but unnecessary for a single media authorization check.
+        visible_posts = SocialPost.objects.filter(
+            media__upload_id=OuterRef("pk"),
+            status=SocialPostStatus.PUBLISHED,
+        ).filter(Q(is_story=False) | Q(expires_at__gt=timezone.now()))
+        if _role(request.user) != Roles.SUPER_ADMIN:
+            if not request.user.branch_id:
+                raise ValidationError({
+                    "account": "Your account must be linked to a chapel branch before using The Upper Room."
+                })
+            visible_posts = visible_posts.filter(branch_id=request.user.branch_id)
+        visible_posts = visible(visible_posts, TargetKind.POST)
         upload = get_object_or_404(
-            Upload, pk=pk, category=UploadCategory.SOCIAL_POST,
-            upper_room_media__post__in=_posts_for(request.user, stories=None),
+            Upload.objects.filter(
+                pk=pk,
+                category=UploadCategory.SOCIAL_POST,
+            ).filter(Exists(visible_posts))
         )
         if settings.AWS_S3_ENDPOINT_URL and upload.file_url.startswith(
             f"{urlparse(settings.AWS_S3_ENDPOINT_URL).scheme}://{settings.AWS_STORAGE_BUCKET_NAME}."
