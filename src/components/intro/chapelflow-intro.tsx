@@ -1,3 +1,4 @@
+import "./intro.css";
 import { gsap } from "gsap";
 import {
   useCallback,
