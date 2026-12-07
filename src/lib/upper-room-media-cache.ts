@@ -8,6 +8,7 @@ const MAX_CACHED_BYTES = 150 * 1024 * 1024;
 const MAX_POST_BYTES = 50 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 50 * 1024 * 1024;
 let cacheEpoch = 0;
+const activeDownloads = new Set<AbortController>();
 
 export interface CachedUpperRoomPost {
   key: string;
@@ -54,7 +55,7 @@ function readUserRecords(store: IDBObjectStore, userId: string): Promise<CachedU
   });
 }
 
-async function fetchMediaBlob(url: string): Promise<Blob | null> {
+async function fetchMediaBlob(url: string, signal: AbortSignal): Promise<Blob | null> {
   try {
     const resolved = new URL(url, window.location.href);
     if (resolved.protocol !== "https:" && resolved.origin !== window.location.origin) return null;
@@ -63,6 +64,7 @@ async function fetchMediaBlob(url: string): Promise<Blob | null> {
       credentials: "same-origin",
       mode: "cors",
       cache: "no-store",
+      signal,
     });
     if (!response.ok) return null;
     const blob = await response.blob();
@@ -81,99 +83,159 @@ export async function saveRecentUpperRoomPost(
   if (!userId || !post.media.length || post.isStory) {
     return { cachedCount: 0, mediaCount: post.media.length, bytes: 0 };
   }
+
   const saveEpoch = cacheEpoch;
+  const controller = new AbortController();
+  activeDownloads.add(controller);
+  let database: IDBDatabase | null = null;
 
-  const database = await openDatabase();
-  const existingTransaction = database.transaction(STORE_NAME, "readonly");
-  const existingDone = transactionDone(existingTransaction);
-  const existingRequest = existingTransaction.objectStore(STORE_NAME).get(userId + ":" + post.id);
-  const existing = await new Promise<CachedUpperRoomPost | undefined>((resolve, reject) => {
-    existingRequest.onsuccess = () => resolve(existingRequest.result as CachedUpperRoomPost | undefined);
-    existingRequest.onerror = () => reject(existingRequest.error || new Error("Could not inspect the offline copy."));
-  });
-  await existingDone;
+  try {
+    database = await openDatabase();
+    const existingTransaction = database.transaction(STORE_NAME, "readonly");
+    const existingDone = transactionDone(existingTransaction);
+    const existingRequest = existingTransaction.objectStore(STORE_NAME).get(userId + ":" + post.id);
+    const existing = await new Promise<CachedUpperRoomPost | undefined>((resolve, reject) => {
+      existingRequest.onsuccess = () => resolve(existingRequest.result as CachedUpperRoomPost | undefined);
+      existingRequest.onerror = () =>
+        reject(existingRequest.error || new Error("Could not inspect the offline copy."));
+    });
+    await existingDone;
 
-  const stillFresh = existing && Date.now() - existing.savedAt < 60 * 60 * 1000 &&
-    post.media.every((item) => existing.media.some((cached) => cached.id === item.id));
-  if (stillFresh) {
-    database.close();
-    return { cachedCount: existing.media.length, mediaCount: post.media.length, bytes: existing.bytes };
-  }
+    if (saveEpoch !== cacheEpoch || controller.signal.aborted) {
+      return { cachedCount: 0, mediaCount: post.media.length, bytes: 0 };
+    }
 
-  const downloaded: Array<{ id: string; blob: Blob; bytes: number; contentType: string }> = [];
-  let downloadedBytes = 0;
-  for (const item of post.media) {
-    const blob = await fetchMediaBlob(item.url);
-    if (!blob || downloadedBytes + blob.size > MAX_POST_BYTES) continue;
-    downloaded.push({ id: item.id, blob, bytes: blob.size, contentType: blob.type });
-    downloadedBytes += blob.size;
-  }
-  const mediaById = new Map<string, { id: string; blob: Blob; bytes: number; contentType: string }>();
-  for (const item of existing?.media || []) {
-    if (post.media.some((source) => source.id === item.id)) mediaById.set(item.id, item);
-  }
-  for (const item of downloaded) mediaById.set(item.id, item);
+    const stillFresh =
+      existing &&
+      Date.now() - existing.savedAt < 60 * 60 * 1000 &&
+      post.media.every((item) => existing.media.some((cached) => cached.id === item.id));
+    if (stillFresh) {
+      return {
+        cachedCount: existing.media.length,
+        mediaCount: post.media.length,
+        bytes: existing.bytes,
+      };
+    }
 
-  const media: Array<{ id: string; blob: Blob; bytes: number; contentType: string }> = [];
-  let bytes = 0;
-  for (const item of mediaById.values()) {
-    if (bytes + item.bytes > MAX_POST_BYTES) continue;
-    media.push(item);
-    bytes += item.bytes;
-  }
-  if (saveEpoch !== cacheEpoch) {
-    database.close();
-    return { cachedCount: 0, mediaCount: post.media.length, bytes: 0 };
-  }
+    const downloaded: Array<{ id: string; blob: Blob; bytes: number; contentType: string }> = [];
+    let downloadedBytes = 0;
+    let nextMediaIndex = 0;
 
-  const record: CachedUpperRoomPost = {
-    key: userId + ":" + post.id,
-    userId,
-    post,
-    media,
-    savedAt: Date.now(),
-    bytes,
-  };
+    // Two concurrent downloads speed up multi-image posts while limiting the
+    // bandwidth and memory burst on mobile devices.
+    const downloadWorker = async () => {
+      while (!controller.signal.aborted && saveEpoch === cacheEpoch) {
+        const index = nextMediaIndex++;
+        if (index >= post.media.length) return;
+        const item = post.media[index];
+        const blob = await fetchMediaBlob(item.url, controller.signal);
+        if (
+          !blob ||
+          controller.signal.aborted ||
+          saveEpoch !== cacheEpoch ||
+          downloadedBytes + blob.size > MAX_POST_BYTES
+        ) {
+          continue;
+        }
+        downloaded.push({
+          id: item.id,
+          blob,
+          bytes: blob.size,
+          contentType: blob.type,
+        });
+        downloadedBytes += blob.size;
+      }
+    };
 
-  const transaction = database.transaction(STORE_NAME, "readwrite");
-  const store = transaction.objectStore(STORE_NAME);
-  store.put(record);
+    await Promise.all(
+      Array.from({ length: Math.min(2, post.media.length) }, () => downloadWorker()),
+    );
 
-  const allRequest = store.index("userId").getAll(userId);
-  allRequest.onsuccess = () => {
-    const records = (allRequest.result as CachedUpperRoomPost[])
-      .sort((left, right) => right.savedAt - left.savedAt);
-    let retainedPosts = 0;
-    let retainedBytes = 0;
-    for (const item of records) {
-      const keep = retainedPosts < MAX_RECENT_POSTS &&
-        (retainedPosts === 0 || retainedBytes + item.bytes <= MAX_CACHED_BYTES);
-      if (keep) {
-        retainedPosts += 1;
-        retainedBytes += item.bytes;
-      } else {
-        store.delete(item.key);
+    if (controller.signal.aborted || saveEpoch !== cacheEpoch) {
+      return { cachedCount: 0, mediaCount: post.media.length, bytes: 0 };
+    }
+
+    const mediaById = new Map<
+      string,
+      { id: string; blob: Blob; bytes: number; contentType: string }
+    >();
+    for (const item of existing?.media || []) {
+      if (post.media.some((source) => source.id === item.id)) {
+        mediaById.set(item.id, item);
       }
     }
-  };
-  await transactionDone(transaction);
-  database.close();
-  return { cachedCount: media.length, mediaCount: post.media.length, bytes };
+    for (const item of downloaded) mediaById.set(item.id, item);
+
+    const media: Array<{ id: string; blob: Blob; bytes: number; contentType: string }> = [];
+    let bytes = 0;
+    for (const item of mediaById.values()) {
+      if (bytes + item.bytes > MAX_POST_BYTES) continue;
+      media.push(item);
+      bytes += item.bytes;
+    }
+
+    if (controller.signal.aborted || saveEpoch !== cacheEpoch) {
+      return { cachedCount: 0, mediaCount: post.media.length, bytes: 0 };
+    }
+
+    const record: CachedUpperRoomPost = {
+      key: userId + ":" + post.id,
+      userId,
+      post,
+      media,
+      savedAt: Date.now(),
+      bytes,
+    };
+
+    const transaction = database.transaction(STORE_NAME, "readwrite");
+    const store = transaction.objectStore(STORE_NAME);
+    store.put(record);
+
+    const allRequest = store.index("userId").getAll(userId);
+    allRequest.onsuccess = () => {
+      const records = (allRequest.result as CachedUpperRoomPost[]).sort(
+        (left, right) => right.savedAt - left.savedAt,
+      );
+      let retainedPosts = 0;
+      let retainedBytes = 0;
+      for (const item of records) {
+        const keep =
+          retainedPosts < MAX_RECENT_POSTS &&
+          (retainedPosts === 0 || retainedBytes + item.bytes <= MAX_CACHED_BYTES);
+        if (keep) {
+          retainedPosts += 1;
+          retainedBytes += item.bytes;
+        } else {
+          store.delete(item.key);
+        }
+      }
+    };
+    await transactionDone(transaction);
+    return { cachedCount: media.length, mediaCount: post.media.length, bytes };
+  } finally {
+    activeDownloads.delete(controller);
+    database?.close();
+  }
 }
 
 export async function getRecentUpperRoomPosts(userId: string): Promise<CachedUpperRoomPost[]> {
   if (!userId) return [];
   const database = await openDatabase();
-  const transaction = database.transaction(STORE_NAME, "readonly");
-  const done = transactionDone(transaction);
-  const records = await readUserRecords(transaction.objectStore(STORE_NAME), userId);
-  await done;
-  database.close();
-  return records.sort((left, right) => right.savedAt - left.savedAt).slice(0, MAX_RECENT_POSTS);
+  try {
+    const transaction = database.transaction(STORE_NAME, "readonly");
+    const done = transactionDone(transaction);
+    const records = await readUserRecords(transaction.objectStore(STORE_NAME), userId);
+    await done;
+    return records.sort((left, right) => right.savedAt - left.savedAt).slice(0, MAX_RECENT_POSTS);
+  } finally {
+    database.close();
+  }
 }
 
 export async function clearRecentUpperRoomMedia(): Promise<void> {
   cacheEpoch += 1;
+  for (const controller of activeDownloads) controller.abort();
+  activeDownloads.clear();
   try {
     for (const key of Object.keys(window.localStorage)) {
       if (key.startsWith("chapelflow:recent-media:")) window.localStorage.removeItem(key);
