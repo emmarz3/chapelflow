@@ -32,6 +32,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { isSafeExternalUrl, requestCookiePreferenceReview } from "../lib/cookie-consent";
+export { CookieConsent } from "./cookie-consent";
 import { useAuth } from "./auth-context";
 import { Button, Modal, PageHeader, SectionLink } from "../components/ui";
 import { usePublicMotion } from "../components/motion/motion-system";
