@@ -128,7 +128,7 @@ class TestUpperRoom:
         api_client.force_authenticate(user=author)
         posted = api_client.post("/api/v1/social/posts/", {
             "caption": "A post awaiting moderation",
-            "files": SimpleUploadedFile("worship.png", b"\\x89PNG\\r\\n\\x1a\\nimage bytes", "image/png"),
+            "files": SimpleUploadedFile("worship.mp4", b"\x00\x00\x00\x18ftypmp42video bytes", "video/mp4"),
         }, format="multipart")
         assert posted.status_code == 201
 
