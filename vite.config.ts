@@ -30,7 +30,9 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks: {
             "vendor-react": ["react", "react-dom", "react-router-dom"],
-            "vendor-ui": ["framer-motion", "motion", "lucide-react"],
+            "vendor-motion": ["framer-motion"],
+            "vendor-motion-react": ["motion"],
+            "vendor-icons": ["lucide-react"],
             "vendor-data": [
               "@tanstack/react-query",
               "date-fns",
