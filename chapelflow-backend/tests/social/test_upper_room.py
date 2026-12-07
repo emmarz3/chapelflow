@@ -116,6 +116,31 @@ class TestUpperRoom:
         assert playback.status_code == 302
         assert playback["Location"] == "https://chapelflow-media-test.t3.storageapi.dev/signed-video"
 
+    def test_hidden_post_media_is_not_delivered(self, api_client, make_user, branch_a, settings, tmp_path):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from apps.moderation.models import ModerationRestriction, RestrictionState, TargetKind
+        from apps.social.models import SocialPostMedia
+
+        settings.STORAGE_PROVIDER = "local"
+        settings.UPPER_ROOM_STORAGE_PROVIDER = "local"
+        settings.MEDIA_ROOT = tmp_path
+        author = make_user(email="hidden-media-author@chapelflow.test", branch=branch_a)
+        api_client.force_authenticate(user=author)
+        posted = api_client.post("/api/v1/social/posts/", {
+            "caption": "A post awaiting moderation",
+            "files": SimpleUploadedFile("worship.mp4", b"\x00\x00\x00\x18ftypmp42video bytes", "video/mp4"),
+        }, format="multipart")
+        assert posted.status_code == 201
+
+        media = SocialPostMedia.objects.get()
+        ModerationRestriction.objects.create(
+            branch=branch_a,
+            target_kind=TargetKind.POST,
+            target_id=media.post_id,
+            state=RestrictionState.HIDDEN,
+        )
+        assert api_client.get(f"/api/v1/social/media/{media.upload_id}/").status_code == 404
+
     def test_local_video_streams_from_feed_with_range_and_branch_access(
         self, api_client, make_user, branch_a, branch_b, settings, tmp_path,
     ):
