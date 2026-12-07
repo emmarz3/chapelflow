@@ -1,10 +1,18 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { INTRO_CONFIG, shouldPlayIntro } from "../components/intro/intro.config";
+import { INTRO_CONFIG, shouldLoadIntro, shouldPlayIntro } from "../components/intro/intro.config";
 import { BRAND_ASSETS, brandFallbackFor } from "../lib/brand-assets";
 
 describe("ChapelFlow introduction policy", () => {
+  it("only loads the intro animation on eligible public homepage visits", () => {
+    expect(shouldLoadIntro("/", "session", false, false, false, false)).toBe(true);
+    expect(shouldLoadIntro("/", "session", true, false, false, false)).toBe(false);
+    expect(shouldLoadIntro("/app", "always", false, false, false, false)).toBe(false);
+    expect(shouldLoadIntro("/", "session", false, false, true, false)).toBe(false);
+    expect(shouldLoadIntro("/", "session", false, false, false, true)).toBe(false);
+  });
+
   it("plays once per session on the homepage", () => {
     expect(shouldPlayIntro("/", "session", false, false)).toBe(true);
     expect(shouldPlayIntro("/", "session", true, false)).toBe(false);
