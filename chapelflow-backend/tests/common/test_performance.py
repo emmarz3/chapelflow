@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from urllib.parse import urlencode
 
 import pytest
 from django.test import RequestFactory
@@ -18,10 +19,11 @@ def test_web_vitals_accepts_anonymous_coarse_grained_metrics(api_client):
         "navigation_type": "navigate",
     }
     with patch("common.performance.logger.info") as log:
-        response = api_client.post(
+        response = api_client.generic(
+            "POST",
             "/api/v1/observability/vitals/",
-            data=payload,
-            format="urlencoded",
+            urlencode(payload),
+            content_type="application/x-www-form-urlencoded",
         )
 
     assert response.status_code == 202
@@ -42,10 +44,11 @@ def test_web_vitals_accepts_anonymous_coarse_grained_metrics(api_client):
     ],
 )
 def test_web_vitals_rejects_unbounded_or_identifying_dimensions(api_client, payload):
-    response = api_client.post(
+    response = api_client.generic(
+        "POST",
         "/api/v1/observability/vitals/",
-        data=payload,
-        format="urlencoded",
+        urlencode(payload),
+        content_type="application/x-www-form-urlencoded",
     )
     assert response.status_code == 400
 
