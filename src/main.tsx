@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
 import { AuthProvider } from "./features/auth-context";
+import { reportWebVitals } from "./lib/web-vitals";
 import { App } from "./app/App";
 import "./styles.css";
 import "./home.css";
@@ -10,6 +11,8 @@ import "./extended.css";
 import "./home-brand.css";
 import "./components/motion/motion.css";
 import "./community.css";
+
+reportWebVitals();
 
 if (import.meta.env.DEV && "serviceWorker" in navigator) {
   void navigator.serviceWorker

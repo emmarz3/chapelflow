@@ -32,7 +32,7 @@ export function CookieConsent() {
       <Cookie aria-hidden="true" />
       <div>
         <h2 id="cookie-consent-title">Your privacy, your choice</h2>
-        <p>ChapelFlow uses essential cookies for secure sign-in and reliable service. Optional analytics and marketing cookies are not active in this version.</p>
+        <p>Essential storage supports secure sign-in and reliable service. When you accept all, ChapelFlow also sends anonymous performance timings (such as loading and responsiveness) using broad page categories and device type, not account identifiers or full URLs. Marketing cookies are not active.</p>
         <Link to="/cookies">Read the Cookie Policy</Link>
       </div>
       <div className="cookie-consent__actions">
