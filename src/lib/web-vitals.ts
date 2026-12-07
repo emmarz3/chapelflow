@@ -25,36 +25,55 @@ interface EventTimingEntry extends PerformanceEntry {
 }
 
 export function routeGroupForPath(pathname: string): RouteGroup {
+  const matches = (prefix: string) => pathname === prefix || pathname.startsWith(prefix + "/");
+
   if (pathname === "/") return "home";
-  if (
-    pathname === "/login" ||
-    pathname.startsWith("/login/") ||
-    pathname.startsWith("/register") ||
-    pathname.startsWith("/forgot-password") ||
-    pathname.startsWith("/reset-password") ||
-    pathname.startsWith("/verify-email") ||
-    pathname.startsWith("/otp")
-  ) return "auth";
+
+  const authRoutes = [
+    "/login",
+    "/register",
+    "/setup/admin",
+    "/forgot-password",
+    "/change-password-required",
+    "/reset-password",
+    "/verify-email",
+    "/verify-otp",
+    "/account-locked",
+    "/session-expired",
+  ];
+  if (authRoutes.some(matches)) return "auth";
 
   if (
-    pathname === "/app" ||
-    pathname.startsWith("/app/") ||
-    pathname.startsWith("/usher/") ||
-    pathname.startsWith("/student/") ||
-    pathname.startsWith("/chaplain/") ||
-    pathname.startsWith("/admin/")
+    matches("/app") ||
+    matches("/usher") ||
+    matches("/kiosk/attendance") ||
+    matches("/access-denied") ||
+    matches("/offline")
   ) return "app";
 
-  if (
-    pathname.startsWith("/about") ||
-    pathname.startsWith("/events") ||
-    pathname.startsWith("/gallery") ||
-    pathname.startsWith("/fellowship") ||
-    pathname.startsWith("/units") ||
-    pathname.startsWith("/sermons") ||
-    pathname.startsWith("/giving") ||
-    pathname.startsWith("/cookies")
-  ) return "public";
+  const publicRoutes = [
+    "/about",
+    "/fellowship",
+    "/units",
+    "/student-leaders",
+    "/mission",
+    "/leadership",
+    "/service-times",
+    "/events",
+    "/sermons",
+    "/livestream",
+    "/giving",
+    "/gallery",
+    "/news",
+    "/contact",
+    "/faq",
+    "/privacy",
+    "/terms",
+    "/cookies",
+    "/community-standards",
+    "/accessibility",
+  ];
+  if (publicRoutes.some(matches)) return "public";
 
   return "other";
 }
@@ -95,22 +114,25 @@ function observe(
   options: PerformanceObserverInit,
   callback: (entries: PerformanceEntry[]) => void,
   observers: PerformanceObserver[],
-) {
-  if (typeof PerformanceObserver === "undefined") return;
+): boolean {
+  if (typeof PerformanceObserver === "undefined") return false;
   let observer: PerformanceObserver | undefined;
   try {
     observer = new PerformanceObserver((list) => callback(list.getEntries()));
     observer.observe(options);
     observers.push(observer);
+    return true;
   } catch {
     observer?.disconnect();
     // Some browsers do not support every entry type or option.
+    return false;
   }
 }
 
 function startReporting(): () => void {
   const routeGroup = routeGroupForPath(window.location.pathname);
-  const device: DeviceClass = window.matchMedia("(max-width: 767px)").matches ? "mobile" : "desktop";
+  const isMobile = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 767px)").matches;
+  const device: DeviceClass = isMobile ? "mobile" : "desktop";
   const navType = readNavigationType();
   const observers: PerformanceObserver[] = [];
   const metrics = new Map<VitalMetric, number>();
@@ -153,7 +175,7 @@ function startReporting(): () => void {
     observers,
   );
 
-  observe(
+  const canMeasureCls = observe(
     { type: "layout-shift", buffered: true },
     (entries) => {
       for (const rawEntry of entries) {
@@ -194,7 +216,7 @@ function startReporting(): () => void {
   const flush = () => {
     if (stopped || flushed) return;
     flushed = true;
-    addMetric("CLS", clsValue);
+    if (canMeasureCls) addMetric("CLS", clsValue);
 
     if (interactionDurations.size) {
       const ordered = [...interactionDurations.values()].sort((a, b) => a - b);
