@@ -245,13 +245,15 @@ export async function clearRecentUpperRoomMedia(): Promise<void> {
     // Private browsing modes may disable local storage.
   }
   if (typeof indexedDB === "undefined") return;
+  let database: IDBDatabase | null = null;
   try {
-    const database = await openDatabase();
+    database = await openDatabase();
     const transaction = database.transaction(STORE_NAME, "readwrite");
     transaction.objectStore(STORE_NAME).clear();
     await transactionDone(transaction);
-    database.close();
   } catch {
     // Sign-out must continue even if browser storage has already been disabled or cleared.
+  } finally {
+    database?.close();
   }
 }
