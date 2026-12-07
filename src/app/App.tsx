@@ -75,6 +75,23 @@ const PublicInfoPage = lazy(() => import("../features/public-site").then((m) => 
 const PublicLayout = lazy(() => import("../features/public-site").then((m) => ({ default: m.PublicLayout })));
 const StudentLeadersPage = lazy(() => import("../features/public-site").then((m) => ({ default: m.StudentLeadersPage })));
 
+const DashboardPage = lazy(() => import("../features/portal-pages").then((m) => ({ default: m.DashboardPage })));
+const MembersPage = lazy(() => import("../features/portal-pages").then((m) => ({ default: m.MembersPage })));
+const AttendancePage = lazy(() => import("../features/portal-pages").then((m) => ({ default: m.AttendancePage })));
+const EventsPage = lazy(() => import("../features/portal-pages").then((m) => ({ default: m.EventsPage })));
+const OperationsPage = lazy(() => import("../features/portal-pages").then((m) => ({ default: m.OperationsPage })));
+const AnalyticsPage = lazy(() => import("../features/portal-pages").then((m) => ({ default: m.AnalyticsPage })));
+
+const CommunitiesPage = lazy(() => import("../features/community-pages").then((m) => ({ default: m.CommunitiesPage })));
+const CommunityWorkspacePage = lazy(() => import("../features/community-pages").then((m) => ({ default: m.CommunityWorkspacePage })));
+const LeadershipDirectoryPage = lazy(() => import("../features/community-pages").then((m) => ({ default: m.LeadershipDirectoryPage })));
+const CommunityAdminPage = lazy(() => import("../features/community-pages").then((m) => ({ default: m.CommunityAdminPage })));
+const LeadershipAdminPage = lazy(() => import("../features/community-pages").then((m) => ({ default: m.LeadershipAdminPage })));
+
+const FinanceWorkspacePage = lazy(() => import("../features/ministry-workspaces").then((m) => ({ default: m.FinanceWorkspacePage })));
+const VolunteerWorkspacePage = lazy(() => import("../features/ministry-workspaces").then((m) => ({ default: m.VolunteerWorkspacePage })));
+const CareWorkspacePage = lazy(() => import("../features/ministry-workspaces").then((m) => ({ default: m.CareWorkspacePage })));
+
 function RouteLoader() {
   return (
     <div className="route-loader" role="status">
