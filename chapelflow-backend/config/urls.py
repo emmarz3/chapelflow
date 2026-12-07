@@ -5,6 +5,7 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from common.health import LivenessView, ReadinessView
+from common.performance import WebVitalsView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -14,6 +15,7 @@ urlpatterns = [
     path("health/", LivenessView.as_view(), name="health"),
     path("liveness/", LivenessView.as_view(), name="liveness"),
     path("readiness/", ReadinessView.as_view(), name="readiness"),
+    path("api/v1/observability/vitals/", WebVitalsView.as_view(), name="web-vitals"),
 
     # OpenAPI / Swagger
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
