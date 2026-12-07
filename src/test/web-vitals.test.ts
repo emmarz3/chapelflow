@@ -81,11 +81,11 @@ describe("privacy-safe Web Vitals", () => {
         startTime: 2400,
         value: 0.03,
         hadRecentInput: false,
-      } as PerformanceEntry,
+      } as unknown as PerformanceEntry,
     ]);
     byType("event")?.emit([
-      { interactionId: 1, duration: 150 } as PerformanceEntry,
-      { interactionId: 2, duration: 80 } as PerformanceEntry,
+      { interactionId: 1, duration: 150 } as unknown as PerformanceEntry,
+      { interactionId: 2, duration: 80 } as unknown as PerformanceEntry,
     ]);
 
     Object.defineProperty(document, "visibilityState", {
