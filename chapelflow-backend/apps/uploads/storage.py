@@ -4,8 +4,10 @@ cloudinary/boto3 directly — swap STORAGE_PROVIDER in settings and every
 caller of get_storage_service() gets the new backend for free.
 """
 import mimetypes
+from functools import lru_cache
 from io import BytesIO
 import time
+from threading import Lock
 import uuid
 from urllib.parse import urlparse
 
@@ -131,27 +133,67 @@ class CloudinaryStorageService(StorageService):
         cloudinary.uploader.destroy(public_id, **self._credentials())
 
 
+_S3_CLIENT_CACHE_LOCK = Lock()
+
+
+@lru_cache(maxsize=4)
+def _cached_s3_client(
+    region_name: str,
+    endpoint_url: str | None,
+    addressing_style: str,
+    use_iam_role: bool,
+    access_key_id: str,
+    secret_access_key: str,
+):
+    """Build one reusable S3 client per process and storage configuration.
+
+    boto3 clients are safe to share between threads within a process. Each
+    Gunicorn worker gets its own cache; the lock prevents concurrent first
+    requests from creating duplicate clients during a cold start.
+    """
+    import boto3
+    from botocore.config import Config
+
+    credentials = {}
+    if not use_iam_role:
+        credentials = {
+            "aws_access_key_id": access_key_id,
+            "aws_secret_access_key": secret_access_key,
+        }
+
+    return boto3.client(
+        "s3",
+        **credentials,
+        region_name=region_name,
+        endpoint_url=endpoint_url or None,
+        config=Config(
+            connect_timeout=5,
+            read_timeout=60,
+            retries={"max_attempts": 3, "mode": "standard"},
+            s3={"addressing_style": addressing_style},
+        ),
+    )
+
+
 class S3StorageService(StorageService):
     def owns_media_url(self, file_url: str) -> bool:
         return file_url.startswith(self._object_url("media_content/"))
 
     def _client(self):
-        import boto3
-        from botocore.config import Config
-        credentials = {}
-        if not settings.AWS_USE_IAM_ROLE:
-            credentials = {
-                "aws_access_key_id": settings.AWS_ACCESS_KEY_ID,
-                "aws_secret_access_key": settings.AWS_SECRET_ACCESS_KEY,
-            }
-        return boto3.client(
-            "s3",
-            **credentials,
-            region_name=settings.AWS_S3_REGION_NAME,
-            endpoint_url=settings.AWS_S3_ENDPOINT_URL or None,
-            config=Config(connect_timeout=5, read_timeout=60, retries={"max_attempts": 3, "mode": "standard"},
-                          s3={"addressing_style": settings.AWS_S3_ADDRESSING_STYLE}),
-        )
+        use_iam_role = settings.AWS_USE_IAM_ROLE
+        access_key_id = "" if use_iam_role else settings.AWS_ACCESS_KEY_ID
+        secret_access_key = "" if use_iam_role else settings.AWS_SECRET_ACCESS_KEY
+        # Serialize cache misses so simultaneous media requests during a cold
+        # worker start do not all build their own boto3 client.
+        with _S3_CLIENT_CACHE_LOCK:
+            return _cached_s3_client(
+                settings.AWS_S3_REGION_NAME,
+                settings.AWS_S3_ENDPOINT_URL or None,
+                settings.AWS_S3_ADDRESSING_STYLE,
+                use_iam_role,
+                access_key_id,
+                secret_access_key,
+            )
 
     def _object_url(self, filename):
         endpoint = settings.AWS_S3_ENDPOINT_URL
