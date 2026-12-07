@@ -1,5 +1,6 @@
 export const COOKIE_CONSENT_KEY = "chapelflow:cookie-consent-v1";
 export const COOKIE_CONSENT_EVENT = "chapelflow:manage-cookies";
+export const COOKIE_CONSENT_UPDATED_EVENT = "chapelflow:cookie-consent-updated";
 export type CookieConsentChoice = "all" | "necessary";
 
 export interface CookieConsentRecord {
@@ -33,6 +34,9 @@ export function writeCookieConsent(choice: CookieConsentChoice) {
     localStorage.setItem(COOKIE_CONSENT_KEY, JSON.stringify(record));
   } catch {
     // Preference stays in memory for this page session.
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(COOKIE_CONSENT_UPDATED_EVENT));
   }
   return record;
 }
