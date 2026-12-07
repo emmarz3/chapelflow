@@ -128,6 +128,7 @@ export async function saveRecentUpperRoomPost(
         const index = nextMediaIndex++;
         if (index >= post.media.length) return;
         const item = post.media[index];
+        if (!item) continue;
         const blob = await fetchMediaBlob(item.url, controller.signal);
         if (
           !blob ||
