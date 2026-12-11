@@ -230,7 +230,13 @@ export function AdvertisePage() {
     setCheckoutError(null);
     try {
       if (redirect) {
-        const response = await api.post<{ checkout_url: string }>(path);
+        const response = await api.post<{ checkout_url?: string; payment_confirmed?: boolean; message?: string }>(path);
+        if (response.payment_confirmed) {
+          setMessage(response.message || "Your previous Paystack payment has been verified.");
+          void campaigns.refetch();
+          return;
+        }
+        if (!response.checkout_url) throw new Error(response.message || "Paystack did not return a checkout link.");
         const target = new URL(response.checkout_url);
         if (target.protocol !== "https:") throw new Error("Invalid payment link.");
         window.location.assign(target.href);

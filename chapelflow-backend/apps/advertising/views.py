@@ -29,7 +29,7 @@ from .serializers import CampaignSerializer, SubscriptionProgramSerializer, CONS
 from .throttles import AdvertisingScopedRateThrottle
 from .services import (
     FOUNDING_FIRST_MONTH_KOBO, FOUNDING_OFFER_LIMIT, PRICES,
-    activate_payment, ads_paystack_request, campaign_monthly_price_kobo, notify_advertiser_of_review,
+    AdsTransactionNotFoundError, activate_payment, ads_paystack_request, campaign_monthly_price_kobo, notify_advertiser_of_review,
     notify_super_admins_about_campaign, plan_code, process_ad_webhook,
 )
 
@@ -336,49 +336,108 @@ class CheckoutView(APIView):
     permission_classes = [IsAuthenticated]
     throttle_classes = [AdvertisingScopedRateThrottle]
     throttle_scope = 'ads_checkout'
+
     def post(self, request, pk):
-        campaign = get_object_or_404(Campaign, pk=pk, owner=request.user)
-        if campaign.status != Campaign.Status.APPROVED or campaign.subscription_code:
-            raise serializers.ValidationError('This ad needs approval and must not already have a subscription.')
-        if not getattr(settings, 'ADS_POLICY_APPROVED', False):
-            raise serializers.ValidationError('Advertising checkout is closed until the Super Admin confirms revenue ownership, refund/dispute handling, and permitted ad categories.')
-        config = AdvertisingSettings.objects.filter(pk=1).first()
-        if config and config.emergency_paused:
-            raise serializers.ValidationError('Advertising checkout is temporarily paused by the Super Admin.')
-        if not settings.ADS_PAYSTACK_SECRET_KEY:
-            raise serializers.ValidationError('Advertising checkout is not configured yet.')
-        if not campaign.owner.email:
-            raise serializers.ValidationError('Add an email address to your account before subscribing.')
-        try:
-            recurring_amount = campaign_monthly_price_kobo(campaign)
-            recurring_plan = plan_code(
-                campaign.plan, program=campaign.program, amount_kobo=recurring_amount,
+        # Serialize checkout retries for one campaign. This prevents concurrent
+        # clicks from creating multiple Paystack transactions for the same ad.
+        with transaction.atomic():
+            campaign = get_object_or_404(
+                Campaign.objects.select_for_update().select_related('owner'),
+                pk=pk, owner=request.user,
             )
-            founding = campaign.founding_offer_awarded and not campaign.payments.exists()
-            amount = FOUNDING_FIRST_MONTH_KOBO if founding else recurring_amount
-            # Paystack treats references as single-use. Reusing campaign.reference
-            # makes every retry fail with duplicate_reference, so issue a fresh
-            # reference for each checkout attempt. The signed transaction metadata
-            # keeps older attempts reconcilable by the webhook.
-            reference = f'ad-{uuid.uuid4().hex}'
-            payload = {'email': campaign.owner.email, 'amount': amount, 'currency': 'NGN', 'reference': reference,
-                'channels': ['card'] if founding else ['card', 'direct_debit'],
-                'metadata': {'ad_campaign_id': str(campaign.id), 'program_id': str(campaign.program_id or ''),
-                    'billing_mode': 'FOUNDING_FIRST_MONTH' if founding else 'MONTHLY_SUBSCRIPTION',
-                    'renewal_amount_kobo': recurring_amount}}
-            if settings.FRONTEND_URL:
-                payload['callback_url'] = f"{settings.FRONTEND_URL.rstrip('/')}/app/advertise?campaign={campaign.id}"
-            if not founding:
-                payload['plan'] = recurring_plan
-            data = ads_paystack_request('/transaction/initialize', method='POST', payload=payload)
-        except PaymentProviderError as exc:
-            return Response({'message': str(exc)}, status=502)
-        if data.get('reference') != reference or not data.get('authorization_url'):
-            return Response({'message': 'Paystack did not return a valid checkout.'}, status=502)
-        campaign.reference = reference
-        campaign.save(update_fields=['reference'])
-        return Response({'checkout_url': data['authorization_url'], 'founding_offer': bool(founding),
-            'first_month_amount_ngn': amount // 100, 'renewal_amount_ngn': recurring_amount // 100})
+            if campaign.status != Campaign.Status.APPROVED or campaign.subscription_code:
+                raise serializers.ValidationError('This ad needs approval and must not already have a subscription.')
+            if not settings.ADS_PAYSTACK_SECRET_KEY:
+                raise serializers.ValidationError('Advertising checkout is not configured yet.')
+
+            # A campaign may already have a checkout reference from an earlier
+            # attempt. Verify it before generating another reference so a late
+            # success or an in-flight payment can never trigger a second charge.
+            if campaign.reference:
+                try:
+                    previous = ads_paystack_request(
+                        f"/transaction/verify/{quote(campaign.reference, safe='')}"
+                    )
+                except AdsTransactionNotFoundError:
+                    previous = None
+                except PaymentProviderError:
+                    return Response({
+                        'message': 'ChapelFlow could not verify your previous Paystack attempt. No new payment was started. Please try again shortly.',
+                    }, status=502)
+
+                if previous:
+                    previous_status = str(previous.get('status') or '').lower()
+                    if previous_status == 'success':
+                        try:
+                            campaign = activate_payment(campaign, previous)
+                        except PaymentProviderError:
+                            return Response({
+                                'message': 'Paystack shows that your previous payment succeeded, but ChapelFlow could not safely confirm the subscription. Do not pay again. Contact the Super Admin for reconciliation.',
+                            }, status=409)
+                        return Response({
+                            'payment_confirmed': True,
+                            'message': 'Your previous Paystack payment has been verified and your advertisement is now active.',
+                            'campaign': CampaignSerializer(campaign).data,
+                        })
+                    if previous_status not in {'failed', 'abandoned'}:
+                        if previous_status in {'pending', 'ongoing', 'processing', 'queued'}:
+                            message = (
+                                'Your previous Paystack payment is still processing. Do not start another payment. '
+                                'Refresh your Ads page later while ChapelFlow confirms the result.'
+                            )
+                        elif previous_status == 'reversed':
+                            message = (
+                                'Your previous Paystack payment was reversed. Contact the Super Admin before attempting another payment.'
+                            )
+                        else:
+                            message = (
+                                'ChapelFlow could not confirm that your previous Paystack attempt is final. '
+                                'No new payment was started; contact the Super Admin for review.'
+                            )
+                        return Response({'message': message}, status=409)
+
+            if not getattr(settings, 'ADS_POLICY_APPROVED', False):
+                raise serializers.ValidationError('Advertising checkout is closed until the Super Admin confirms revenue ownership, refund/dispute handling, and permitted ad categories.')
+            config = AdvertisingSettings.objects.filter(pk=1).first()
+            if config and config.emergency_paused:
+                raise serializers.ValidationError('Advertising checkout is temporarily paused by the Super Admin.')
+            if not campaign.owner.email:
+                raise serializers.ValidationError('Add an email address to your account before subscribing.')
+
+            try:
+                recurring_amount = campaign_monthly_price_kobo(campaign)
+                recurring_plan = plan_code(
+                    campaign.plan, program=campaign.program, amount_kobo=recurring_amount,
+                )
+                founding = campaign.founding_offer_awarded and not campaign.payments.exists()
+                amount = FOUNDING_FIRST_MONTH_KOBO if founding else recurring_amount
+                # Paystack references are single-use. A new reference is safe
+                # only after the previous attempt is confirmed failed/abandoned
+                # or Paystack confirms that no transaction exists for it.
+                reference = f'ad-{uuid.uuid4().hex}'
+                payload = {'email': campaign.owner.email, 'amount': amount, 'currency': 'NGN', 'reference': reference,
+                    'channels': ['card'] if founding else ['card', 'direct_debit'],
+                    'metadata': {'ad_campaign_id': str(campaign.id), 'program_id': str(campaign.program_id or ''),
+                        'billing_mode': 'FOUNDING_FIRST_MONTH' if founding else 'MONTHLY_SUBSCRIPTION',
+                        'renewal_amount_kobo': recurring_amount}}
+                if settings.FRONTEND_URL:
+                    payload['callback_url'] = f"{settings.FRONTEND_URL.rstrip('/')}/app/advertise?campaign={campaign.id}"
+                if not founding:
+                    payload['plan'] = recurring_plan
+                # Persist the reference before the external request. If Paystack
+                # accepts the initialization but the response times out, the next
+                # click must verify this same reference instead of creating a new charge.
+                campaign.reference = reference
+                campaign.save(update_fields=['reference'])
+                data = ads_paystack_request('/transaction/initialize', method='POST', payload=payload)
+            except PaymentProviderError as exc:
+                return Response({'message': str(exc)}, status=502)
+            if data.get('reference') != reference or not data.get('authorization_url'):
+                return Response({'message': 'Paystack did not return a valid checkout.'}, status=502)
+            campaign.reference = reference
+            campaign.save(update_fields=['reference'])
+            return Response({'checkout_url': data['authorization_url'], 'founding_offer': bool(founding),
+                'first_month_amount_ngn': amount // 100, 'renewal_amount_ngn': recurring_amount // 100})
 
 class VerifyView(APIView):
     permission_classes = [IsAuthenticated]
