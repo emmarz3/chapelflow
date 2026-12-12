@@ -293,3 +293,100 @@ class ChristmasModeSettings(models.Model):
     def save(self, *args, **kwargs):
         self.pk = 1
         super().save(*args, **kwargs)
+
+
+class ChristmasResource(models.Model):
+    class ResourceType(models.TextChoices):
+        DEVOTIONAL = "DEVOTIONAL", "Daily devotional"
+        SERMON = "SERMON", "Sermon or message"
+        SCRIPTURE = "SCRIPTURE", "Bible reading"
+        WORSHIP = "WORSHIP", "Worship recording"
+        AUDIO = "AUDIO", "Audio resource"
+        VIDEO = "VIDEO", "Video resource"
+        GALLERY = "GALLERY", "Photo or event archive"
+        OTHER = "OTHER", "Other"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    programme = models.ForeignKey(CarolProgramme, on_delete=models.CASCADE, related_name="christmas_resources")
+    resource_type = models.CharField(max_length=12, choices=ResourceType.choices, default=ResourceType.DEVOTIONAL)
+    title = models.CharField(max_length=220)
+    summary = models.CharField(max_length=500, blank=True)
+    body = models.TextField(blank=True)
+    scripture_reference = models.CharField(max_length=180, blank=True)
+    media_url = models.URLField(max_length=1000, blank=True)
+    published_on = models.DateField(null=True, blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_published = models.BooleanField(default=False, db_index=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="created_christmas_resources",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "events_christmas_resource"
+        ordering = ["sort_order", "-published_on", "created_at"]
+
+
+class ChristmasPrayerSubmission(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending moderation"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    branch = models.ForeignKey(
+        "organizations.Branch", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="christmas_prayer_submissions",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="christmas_prayer_submissions",
+    )
+    display_name = models.CharField(max_length=100, blank=True)
+    body = models.TextField(max_length=2000)
+    is_anonymous = models.BooleanField(default=True)
+    allow_public = models.BooleanField(default=False)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    moderation_note = models.CharField(max_length=500, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="reviewed_christmas_prayers",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "events_christmas_prayer"
+        ordering = ["-created_at"]
+
+
+class ChristmasOutreachInitiative(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    branch = models.ForeignKey(
+        "organizations.Branch", on_delete=models.CASCADE,
+        related_name="christmas_outreach_initiatives",
+    )
+    title = models.CharField(max_length=220)
+    summary = models.CharField(max_length=500, blank=True)
+    details = models.TextField(blank=True)
+    location = models.CharField(max_length=220, blank=True)
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    contact_name = models.CharField(max_length=120, blank=True)
+    contact_email = models.EmailField(blank=True)
+    contact_phone = models.CharField(max_length=40, blank=True)
+    participation_url = models.URLField(max_length=1000, blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_published = models.BooleanField(default=False, db_index=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="created_christmas_outreach",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "events_christmas_outreach"
+        ordering = ["sort_order", "start_date", "created_at"]
