@@ -50,3 +50,5 @@
 .carol-admin-item>div:last-child{flex-wrap:wrap}
 @media(max-width:900px){.carol-resource-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.carol-resource-grid,.carol-community-grid,.carol-admin-settings__dates{grid-template-columns:1fr}.carol-community-panel{padding:15px}.carol-prayer-moderation>div{display:grid;grid-template-columns:1fr}.carol-prayer-moderation button{width:100%;min-height:44px}}
+
+.carol-resource-video{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:9px;background:#160f1c}.carol-resource-image{display:block;width:100%;max-height:220px;aspect-ratio:16/9;object-fit:cover;border-radius:9px}.carol-memory-placeholder article{width:100%;display:grid;gap:8px;padding:10px;border-top:1px solid #e6e1e9;text-align:left}.carol-memory-placeholder article img{width:100%;max-height:190px;object-fit:cover;border-radius:8px}.carol-memory-placeholder article strong{font-size:14px}
