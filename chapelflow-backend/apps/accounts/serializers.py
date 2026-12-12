@@ -13,7 +13,7 @@ from .models import InstitutionalAccountControl, Permission, RolePermission, Use
 from .institutional_offices import INSTITUTIONAL_OFFICES, DEFAULT_OFFICES_BY_ROLE
 
 
-MAX_ACTIVE_ATTENDANCE_USHERS = 7
+MAX_ACTIVE_ATTENDANCE_USHERS = 12
 
 
 class UserPublicSerializer(serializers.ModelSerializer):
