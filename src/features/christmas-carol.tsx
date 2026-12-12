@@ -1122,7 +1122,7 @@ export function CarolProgrammePage() {
           )}
           {programme && (
             <>
-              {isDraftOnly && <div className="carol-draft-notice"><strong>Draft programme:</strong> only authorised event organisers can see this version. Publish it after the official content has been reviewed.</div>}
+              {isDraftOnly && <div className="carol-draft-notice">{programme.is_published ? <><strong>Public access is temporarily disabled:</strong> the programme remains published, but the Super Admin has disabled public Carol visibility.</> : <><strong>Draft programme:</strong> only authorised event organisers can see this version. Preview it, approve the official content and publish when ready.</>}</div>}
               <div className="carol-programme-heading">
                 <div><p className="carol-eyebrow">Official digital order of service</p><h2>Programme & hymns</h2><p>Search the complete programme or choose a section to follow along.</p></div>
                 <div className="carol-programme-tools">
@@ -1386,7 +1386,7 @@ export function CarolProgrammePage() {
               <div className="carol-admin-toolbar">
                 <div>
                   <strong>{programme.title}</strong>
-                  <small>{programme.is_published ? "Published to public visitors" : programme.is_approved ? "Approved · ready to publish" : "Draft · approval required"}</small>
+                  <small>{programme.is_published ? settings?.event_visibility_enabled === false || settings?.carol_hub_enabled === false ? "Published · public access disabled" : "Published to public visitors" : programme.is_approved ? "Approved · ready to publish" : "Draft · approval required"}</small>
                   {programme.is_approved && programme.approved_at && <small>Approved {new Date(programme.approved_at).toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}</small>}
                 </div>
                 <div className="carol-admin-toolbar__actions">
