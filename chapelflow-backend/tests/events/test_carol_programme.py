@@ -142,6 +142,17 @@ class TestCarolProgramme:
         hymn = CarolProgrammeItem.objects.get(section=section)
         assert hymn.lyrics == "Verse one"
 
+        draft_item_response = api_client.post("/api/v1/carol-items/", {
+            "section": str(section.id),
+            "item_type": "OTHER",
+            "title": "Organiser draft notes",
+            "content": "Internal notes not for attendees.",
+            "is_published": False,
+            "sort_order": 2,
+        }, format="json")
+        assert draft_item_response.status_code == 201
+        draft_item_id = draft_item_response.data["data"]["id"]
+
         premature_live = api_client.patch(
             f"/api/v1/carol-programmes/{programme.id}/live/",
             {"is_live": True, "current_item": str(hymn.id)},
@@ -154,6 +165,13 @@ class TestCarolProgramme:
         public = api_client.get("/api/v1/carol-programmes/public/chrisland-university-carol-2026/")
         assert public.status_code == 200
         assert public.data["data"]["sections"][0]["items"][0]["title"] == "O Come All Ye Faithful"
+
+        draft_live_response = api_client.patch(
+            f"/api/v1/carol-programmes/{programme.id}/live/",
+            {"current_item": draft_item_id},
+            format="json",
+        )
+        assert draft_live_response.status_code == 400
 
         live_response = api_client.patch(
             f"/api/v1/carol-programmes/{programme.id}/live/",
