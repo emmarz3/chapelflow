@@ -16,7 +16,6 @@ def move_unconfirmed_content_to_draft(apps, schema_editor):
     ChristmasResource.objects.filter(
         is_published=True,
         media_permission_confirmed=False,
-        resource_type__in=["AUDIO", "WORSHIP", "VIDEO", "GALLERY"],
     ).filter(
         Q(upload__isnull=False) | ~Q(media_url=""),
     ).update(is_published=False)
