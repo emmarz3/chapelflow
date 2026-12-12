@@ -148,6 +148,17 @@ function formatEventDate(value?: string) {
   }).format(date);
 }
 
+function formatEventTime(value?: string) {
+  if (!value) return "Time to be announced";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Time to be announced";
+  return new Intl.DateTimeFormat("en-NG", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Africa/Lagos",
+  }).format(date);
+}
+
 function useMinuteClock() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -256,7 +267,7 @@ export function CarolDashboardCard() {
         <p>{eventEnded ? "Revisit the digital Carol programme, hymns and event memories, and celebrate the Christmas season." : "Your digital Carol programme, hymns, live updates and event information — all in one place."}</p>
         <div className="carol-dashboard-card__meta">
           <span><CalendarDays /> {formatEventDate(details?.event_start_time || FALLBACK_EVENT_DATE)}</span>
-          <span><Clock3 /> {countdown}</span>
+          <span><Clock3 /> {formatEventTime(details?.event_start_time)}</span><span>{countdown}</span>
         </div>
         <div className="carol-dashboard-card__actions">
           <Link to={CAROL_PATH} className="carol-button carol-button--light">
@@ -1035,7 +1046,7 @@ export function CarolProgrammePage() {
             <p className="carol-hero__intro">{programme?.introduction || "Follow the official order of service, read the hymns and stay up to date throughout the University Carol."}</p>
             <div className="carol-hero__facts">
               <span><CalendarDays /> {formatEventDate(programme?.event_start_time)}</span>
-              <span><Clock3 /> {settings?.countdown_enabled === false ? "Event date confirmed" : liveState?.is_live ? liveState.is_paused ? "Live programme paused" : "Carol is live" : programme?.event_end_time && new Date(programme.event_end_time).getTime() < now ? countdownLabel(undefined, now) : countdownLabel(eventDate, now)}</span>
+              <span><Clock3 /> {formatEventTime(eventDate)}</span><span>{settings?.countdown_enabled === false ? "Event date confirmed" : liveState?.is_live ? liveState.is_paused ? "Live programme paused" : "Carol is live" : programme?.event_end_time && new Date(programme.event_end_time).getTime() < now ? countdownLabel(undefined, now) : countdownLabel(eventDate, now)}</span>
               <span><MapPin /> {programme?.venue || "Venue to be announced"}</span>
             </div>
             <div className="carol-hero__actions">
