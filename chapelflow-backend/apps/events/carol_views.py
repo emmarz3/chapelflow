@@ -4,7 +4,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework.decorators import action
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.attendance.models import AttendanceSession, AttendanceSessionState
@@ -17,13 +17,17 @@ from common.viewsets import StandardModelViewSet
 
 from .models import (
     CarolAnnouncement, CarolLiveState, CarolProgramme,
-    CarolSection, ChristmasModeSettings,
+    CarolSection, ChristmasModeSettings, ChristmasOutreachInitiative,
+    ChristmasPrayerSubmission, ChristmasResource,
 )
 from .carol_serializers import (
     CarolAnnouncementSerializer, CarolLiveStateSerializer,
     CarolProgrammePublicSerializer, CarolProgrammeWriteSerializer,
     CarolProgrammeItemSerializer, CarolSectionSerializer,
-    ChristmasModeSettingsSerializer,
+    ChristmasModeSettingsSerializer, ChristmasOutreachSerializer,
+    ChristmasPrayerCreateSerializer, ChristmasPrayerModerationSerializer,
+    ChristmasPrayerPublicSerializer, ChristmasPrayerSubmissionSerializer,
+    ChristmasResourceSerializer,
 )
 
 
@@ -355,3 +359,168 @@ class ChristmasModeSettingsView(APIView):
             return error_response("Christmas Mode end date must not be before its start date.", status=400)
         serializer.save(updated_by=request.user)
         return success_response(ChristmasModeSettingsSerializer(settings).data)
+
+
+class ChristmasResourceViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
+    serializer_class = ChristmasResourceSerializer
+    permission_classes = [HasRolePermission]
+    branch_field_lookup = "programme__event__branch"
+    filterset_fields = ["programme", "resource_type", "is_published"]
+    search_fields = ["title", "summary", "body", "scripture_reference"]
+
+    permission_action_map = {
+        "list": PermissionCodes.EVENTS_VIEW, "retrieve": PermissionCodes.EVENTS_VIEW,
+        "create": PermissionCodes.EVENTS_UPDATE, "update": PermissionCodes.EVENTS_UPDATE,
+        "partial_update": PermissionCodes.EVENTS_UPDATE, "destroy": PermissionCodes.EVENTS_UPDATE,
+        "public": None,
+    }
+
+    def get_permissions(self):
+        if self.action == "public":
+            return [AllowAny()]
+        return super().get_permissions()
+
+    def get_base_queryset(self):
+        return ChristmasResource.objects.select_related("programme", "programme__event", "programme__event__branch")
+
+    @action(detail=False, methods=["get"], url_path="public")
+    def public(self, request):
+        queryset = ChristmasResource.objects.filter(
+            is_published=True,
+            programme__is_published=True,
+            programme__event__is_public=True,
+            programme__event__branch__is_active=True,
+        ).select_related("programme").order_by("sort_order", "-published_on", "created_at")
+        programme_id = request.query_params.get("programme")
+        if programme_id:
+            queryset = queryset.filter(programme_id=programme_id)
+        return success_response(ChristmasResourceSerializer(queryset[:100], many=True).data)
+
+    def perform_create(self, serializer):
+        programme = serializer.validated_data["programme"]
+        if not _can_manage_programme(self.request.user, programme):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You cannot manage resources for this Carol programme.")
+        serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        if not _can_manage_programme(self.request.user, self.get_object().programme):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You cannot manage resources for this Carol programme.")
+        serializer.save()
+
+
+class ChristmasOutreachViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
+    serializer_class = ChristmasOutreachSerializer
+    permission_classes = [HasRolePermission]
+    branch_field_lookup = "branch"
+    filterset_fields = ["branch", "is_published"]
+    search_fields = ["title", "summary", "details", "location"]
+
+    permission_action_map = {
+        "list": PermissionCodes.EVENTS_VIEW, "retrieve": PermissionCodes.EVENTS_VIEW,
+        "create": PermissionCodes.EVENTS_UPDATE, "update": PermissionCodes.EVENTS_UPDATE,
+        "partial_update": PermissionCodes.EVENTS_UPDATE, "destroy": PermissionCodes.EVENTS_UPDATE,
+        "public": None,
+    }
+
+    def get_permissions(self):
+        if self.action == "public":
+            return [AllowAny()]
+        return super().get_permissions()
+
+    def get_base_queryset(self):
+        return ChristmasOutreachInitiative.objects.select_related("branch", "created_by")
+
+    @action(detail=False, methods=["get"], url_path="public")
+    def public(self, request):
+        queryset = ChristmasOutreachInitiative.objects.filter(
+            is_published=True, branch__is_active=True,
+        ).order_by("sort_order", "start_date", "created_at")
+        return success_response(ChristmasOutreachSerializer(queryset[:100], many=True).data)
+
+    def perform_create(self, serializer):
+        branch = serializer.validated_data["branch"]
+        if not user_can_access_branch(self.request.user, branch.id):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You cannot publish outreach for this chapel branch.")
+        if not user_has_completed_required_mfa(self.request.user):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Complete your required authenticator setup before publishing outreach.")
+        serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        initiative = self.get_object()
+        if not user_can_access_branch(self.request.user, initiative.branch_id):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You cannot update this outreach initiative.")
+        if not user_has_completed_required_mfa(self.request.user):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Complete your required authenticator setup before updating outreach.")
+        serializer.save()
+
+
+class ChristmasPrayerSubmissionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
+    serializer_class = ChristmasPrayerSubmissionSerializer
+    permission_classes = [HasRolePermission]
+    branch_field_lookup = "branch"
+    permission_action_map = {
+        "list": PermissionCodes.EVENTS_VIEW,
+        "retrieve": PermissionCodes.EVENTS_VIEW,
+        "public": None,
+        "submit": None,
+        "submissions": PermissionCodes.EVENTS_VIEW,
+        "moderate": PermissionCodes.EVENTS_UPDATE,
+    }
+
+    def get_permissions(self):
+        if self.action == "public":
+            return [AllowAny()]
+        if self.action == "submit":
+            return [IsAuthenticated()]
+        return super().get_permissions()
+
+    def get_base_queryset(self):
+        return ChristmasPrayerSubmission.objects.select_related("branch", "created_by", "reviewed_by")
+
+    @action(detail=False, methods=["get"], url_path="public")
+    def public(self, request):
+        queryset = ChristmasPrayerSubmission.objects.filter(
+            status=ChristmasPrayerSubmission.Status.APPROVED,
+            allow_public=True,
+            branch__is_active=True,
+        ).order_by("-reviewed_at", "-created_at")[:80]
+        return success_response(ChristmasPrayerPublicSerializer(queryset, many=True).data)
+
+    @action(detail=False, methods=["post"], url_path="submit")
+    def submit(self, request):
+        serializer = ChristmasPrayerCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        branch = getattr(request.user, "branch", None)
+        prayer = serializer.save(
+            created_by=request.user,
+            branch=branch,
+            status=ChristmasPrayerSubmission.Status.PENDING,
+        )
+        return success_response(
+            {"id": str(prayer.id), "status": prayer.status},
+            message="Your prayer has been submitted privately for Chapel moderation.",
+            status=201,
+        )
+
+    @action(detail=False, methods=["get"], url_path="submissions")
+    def submissions(self, request):
+        queryset = self.get_queryset().filter(status=ChristmasPrayerSubmission.Status.PENDING)
+        return success_response(ChristmasPrayerSubmissionSerializer(queryset[:100], many=True).data)
+
+    @action(detail=True, methods=["patch"], url_path="moderate")
+    def moderate(self, request, pk=None):
+        prayer = self.get_object()
+        if not user_has_completed_required_mfa(request.user):
+            return error_response("Complete your required authenticator setup before moderating prayers.", status=403)
+        if not user_can_access_branch(request.user, prayer.branch_id):
+            return error_response("You cannot moderate prayers for this chapel branch.", status=403)
+        serializer = ChristmasPrayerModerationSerializer(prayer, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(reviewed_by=request.user, reviewed_at=timezone.now())
+        return success_response(ChristmasPrayerSubmissionSerializer(prayer).data)
