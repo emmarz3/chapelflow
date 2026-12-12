@@ -194,6 +194,27 @@ export function CarolDashboardCard() {
   );
 }
 
+export function ChristmasHomeBanner() {
+  const settings = useQuery({
+    queryKey: ["christmas-mode-settings"],
+    queryFn: () => api.get<{ data: ChristmasSettings }>("/christmas/settings/"),
+    staleTime: 60_000,
+  });
+  if (settings.data?.data?.active === false || settings.data?.data?.homepage_banner_enabled === false) return null;
+  return (
+    <section className="carol-home-banner">
+      <div className="carol-home-banner__decoration" aria-hidden="true"><Snowflake/><Sparkles/><Snowflake/></div>
+      <div>
+        <span className="carol-eyebrow">Christmas at Chrisland University Chapel</span>
+        <h2>Celebrate the University Carol with ChapelFlow</h2>
+        <p>Read the digital hymnbook, follow the order of service and access official event updates from any device.</p>
+        <span className="carol-home-banner__date"><CalendarDays/> Thursday, 17 December 2026</span>
+      </div>
+      <Link to={CAROL_PATH} className="carol-button carol-button--light">Open Carol Hub <ArrowRight/></Link>
+    </section>
+  );
+}
+
 export function CarolProgrammePage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
