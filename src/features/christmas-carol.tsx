@@ -1264,8 +1264,29 @@ export function CarolProgrammePage() {
                     <button type="button" className="carol-button carol-button--primary" onClick={() => openCarolAttendance.mutate()} disabled={openCarolAttendance.isPending}>
                       {openCarolAttendance.isPending ? "Preparing voluntary check-in…" : "Open Carol QR attendance"}
                     </button>
-                    {openCarolAttendance.isSuccess && <p className="carol-success-note">Carol check-in session is ready and classified OPTIONAL. Use the existing usher QR scanner.</p>}
+                    {openCarolAttendance.isSuccess && <div className="carol-success-note"><p>Carol check-in session is ready and classified OPTIONAL. The existing usher scanner will use this event-specific session.</p><Link to="/usher/attendance" className="carol-text-link"><ExternalLink/> Open existing usher QR scanner</Link></div>}
                     {openCarolAttendance.isError && <p className="carol-form-error">{(openCarolAttendance.error as Error).message}</p>}
+                  </div>
+                )}
+                {canViewAttendance && (
+                  <div className="carol-admin-form carol-attendance-report">
+                    <div className="carol-attendance-report__heading">
+                      <div><h3>Carol-specific attendance register</h3><p>Only check-ins linked to the University Carol event are shown here. OPTIONAL attendance never creates an absence.</p></div>
+                      <button type="button" className="carol-button carol-button--secondary" onClick={() => attendanceReportQuery.refetch()}><Radio/> Refresh</button>
+                    </div>
+                    {attendanceReportQuery.isPending && <p className="carol-muted">Loading Carol attendance…</p>}
+                    {attendanceReportQuery.isError && <p className="carol-form-error">The Carol register could not be loaded. Check attendance access and try again.</p>}
+                    {attendanceReportQuery.data && (
+                      <>
+                        <div className="carol-attendance-summary"><strong>{attendanceReportQuery.data.total_check_ins}</strong><span>successful check-ins</span><span>{attendanceReportQuery.data.sessions.length} event session(s)</span></div>
+                        <div className="carol-attendance-sessions">
+                          {attendanceReportQuery.data.sessions.map((session) => <div key={session.id}><strong>{session.label}</strong><small>{session.attendance_requirement} · {session.state} · {session.record_count} check-in(s)</small></div>)}
+                        </div>
+                        <div className="carol-attendance-report__records-heading"><h4>Attendee register</h4><button type="button" className="carol-button carol-button--secondary" onClick={downloadAttendanceRegister} disabled={!attendanceReportQuery.data.records.length}><Download/> Export CSV</button></div>
+                        {attendanceReportQuery.data.records.map((record) => <article className="carol-attendance-record" key={record.id}><div><strong>{record.member_name || record.visitor_name || "Guest attendee"}</strong><small>{record.matric_no || "Guest / visitor"} · {record.method}</small></div><time>{record.checked_in_at ? new Date(record.checked_in_at).toLocaleString("en-NG", { timeZone: "Africa/Lagos" }) : "Time unavailable"}</time></article>)}
+                        {!attendanceReportQuery.data.records.length && <p className="carol-muted">No check-ins have been recorded for this Carol event yet.</p>}
+                      </>
+                    )}
                   </div>
                 )}
                 <div className="carol-admin-form">
