@@ -203,11 +203,6 @@ function safeEmbedUrl(value?: string) {
   }
 }
 
-function escapeXml(value: string) {
-  return value.replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;",
-  })[character] || character);
-}
 
 export function CarolDashboardCard() {
   const now = useMinuteClock();
@@ -551,6 +546,8 @@ export function CarolProgrammePage() {
   const activeItem = allItems.find((item) => item.id === activeItemId) || allItems[0];
   const eventDate = programme?.event_start_time;
   const publicAnnouncements = programme?.announcements || [];
+  const carolResources = canManage ? adminResourcesQuery.data || [] : publicResourcesQuery.data || [];
+  const memoryResources = carolResources.filter((resource) => ["GALLERY", "VIDEO"].includes(resource.resource_type));
   const liveState = programme?.live_state;
   const settings = settingsQuery.data?.data;
 
@@ -619,16 +616,92 @@ export function CarolProgrammePage() {
   }
 
   async function downloadGreetingCard() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = 1500;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+
     const background = greetingStyle === "green" ? "#173C31" : greetingStyle === "gold" ? "#332844" : "#28183D";
-    const accent = greetingStyle === "green" ? "#D8C08A" : "#E7CC91";
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1500" viewBox="0 0 1200 1500"><rect width="1200" height="1500" fill="${background}"/><path d="M70 70H1130V1430H70Z" fill="none" stroke="${accent}" stroke-width="4"/><circle cx="1050" cy="160" r="7" fill="${accent}"/><circle cx="150" cy="1320" r="10" fill="${accent}"/><text x="600" y="260" text-anchor="middle" fill="${accent}" font-family="Arial,sans-serif" font-size="28" letter-spacing="9">CHRISLAND UNIVERSITY CHAPEL</text><text x="600" y="560" text-anchor="middle" fill="#FFFFFF" font-family="Arial,sans-serif" font-size="100" font-weight="700">Merry Christmas</text><text x="600" y="690" text-anchor="middle" fill="${accent}" font-family="Arial,sans-serif" font-size="34">A season of joy, peace and worship</text><foreignObject x="140" y="790" width="920" height="300"><div xmlns="http://www.w3.org/1999/xhtml" style="font:32px/1.5 Arial,sans-serif;color:#fff;text-align:center;white-space:pre-wrap">${escapeXml(greeting)}</div></foreignObject><text x="600" y="1300" text-anchor="middle" fill="${accent}" font-family="Arial,sans-serif" font-size="34" letter-spacing="5">CHAPELFLOW</text><text x="600" y="1360" text-anchor="middle" fill="#FFFFFF" font-family="Arial,sans-serif" font-size="23">One Chapel. One Community.</text></svg>`;
-    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "chapelflow-christmas-greeting.svg";
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    const accent = "#E7CC91";
+    context.fillStyle = background;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+
+    const glow = context.createRadialGradient(600, 510, 60, 600, 510, 700);
+    glow.addColorStop(0, "rgba(255,255,255,0.08)");
+    glow.addColorStop(1, "rgba(255,255,255,0)");
+    context.fillStyle = glow;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+
+    context.strokeStyle = accent;
+    context.lineWidth = 4;
+    context.strokeRect(70, 70, 1060, 1360);
+    context.strokeStyle = "rgba(231,204,145,.35)";
+    context.lineWidth = 2;
+    context.strokeRect(92, 92, 1016, 1316);
+
+    [[160,170,10],[1040,180,8],[180,1300,9],[1020,1290,11],[600,250,5],[600,1190,5]].forEach(([x,y,radius]) => {
+      context.beginPath();
+      context.arc(x, y, radius, 0, Math.PI * 2);
+      context.fillStyle = accent;
+      context.fill();
+    });
+
+    context.textAlign = "center";
+    context.fillStyle = accent;
+    context.font = "700 28px Arial, sans-serif";
+    context.fillText("CHRISLAND UNIVERSITY CHAPEL", 600, 300);
+    context.fillStyle = "#FFFFFF";
+    context.font = "700 100px Arial, sans-serif";
+    context.fillText("Merry Christmas", 600, 560);
+    context.fillStyle = accent;
+    context.font = "32px Arial, sans-serif";
+    context.fillText("A season of joy, peace and worship", 600, 650);
+
+    context.fillStyle = "#FFFFFF";
+    context.font = "32px Arial, sans-serif";
+    const words = greeting.trim().split(/\s+/);
+    const lines: string[] = [];
+    let line = "";
+    for (const word of words) {
+      const next = line ? `${line} ${word}` : word;
+      if (context.measureText(next).width > 820 && line) {
+        lines.push(line);
+        line = word;
+      } else line = next;
+    }
+    if (line) lines.push(line);
+    const visibleLines = lines.slice(0, 5);
+    visibleLines.forEach((text, index) => context.fillText(text, 600, 835 + index * 54));
+
+    context.fillStyle = accent;
+    context.font = "700 31px Arial, sans-serif";
+    context.fillText("CHAPELFLOW", 600, 1270);
+    context.fillStyle = "#FFFFFF";
+    context.font = "24px Arial, sans-serif";
+    context.fillText("ONE CHAPEL. ONE COMMUNITY.", 600, 1330);
+
+    canvas.toBlob(async (blob) => {
+      if (!blob) return;
+      const file = new File([blob], "chapelflow-christmas-greeting.png", { type: "image/png" });
+      const shareNavigator = navigator as Navigator & {
+        canShare?: (data: ShareData) => boolean;
+      };
+      if (navigator.share && shareNavigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: "Merry Christmas from ChapelFlow" });
+          return;
+        } catch {
+          // Fall back to a local download when the share sheet is dismissed.
+        }
+      }
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = file.name;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    }, "image/png");
   }
 
   function onCreateProgramme(event: FormEvent<HTMLFormElement>) {
@@ -887,6 +960,8 @@ export function CarolProgrammePage() {
                 {resource.scripture_reference && <strong>{resource.scripture_reference}</strong>}
                 {resource.summary && <p>{resource.summary}</p>}
                 {resource.body && <details><summary>Read resource</summary><p>{resource.body}</p></details>}
+                {resource.media_url && (resource.resource_type === "AUDIO" || resource.resource_type === "WORSHIP") && /\\.(mp3|m4a|wav|ogg)(?:$|\\?)/i.test(resource.media_url) && <audio controls preload="none" src={resource.media_url}>Your browser does not support audio playback.</audio>}
+                {resource.media_url && resource.resource_type === "VIDEO" && safeEmbedUrl(resource.media_url) && <iframe className="carol-resource-video" src={safeEmbedUrl(resource.media_url)} title={resource.title} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>}
                 {resource.media_url && <a href={resource.media_url} target="_blank" rel="noreferrer" className="carol-text-link"><ExternalLink/> Open media</a>}
                 {canManage && <button type="button" className="carol-text-link" onClick={() => updateChristmasResource.mutate({ id: resource.id, payload: { is_published: !resource.is_published } })}>{resource.is_published ? "Unpublish" : "Publish resource"} · {resource.is_published ? "Live" : "Draft"}</button>}
               </article>
@@ -979,7 +1054,9 @@ export function CarolProgrammePage() {
       {activeTab === "memories" && (
         <section className="carol-content carol-memories">
           <div><p className="carol-eyebrow">After the celebration</p><h2>Carol memories</h2><p>Approved photographs, choir moments and recordings can be published through the ChapelFlow Media Unit and Gallery.</p><Link to="/gallery" className="carol-button carol-button--primary">Open Chapel Gallery <ArrowRight/></Link></div>
-          <div className="carol-memory-placeholder"><Gift/><strong>Carol Memories</strong><span>Official event photographs and highlights will be added after the Carol.</span></div>
+          <div className="carol-memory-placeholder">
+            {memoryResources.length ? memoryResources.map((resource) => <article key={resource.id}><strong>{resource.title}</strong>{resource.summary && <span>{resource.summary}</span>}{resource.media_url && <a className="carol-text-link" href={resource.media_url} target="_blank" rel="noreferrer"><ExternalLink/> View highlight</a>}</article>) : <><Gift/><strong>Carol Memories</strong><span>Approved photographs, recordings and highlights will be added here after the Carol.</span></>}
+          </div>
           <div className="carol-memory-links"><Link to="/sermons">Christmas sermons and messages <ExternalLink/></Link><Link to="/events">Other chapel events <ExternalLink/></Link></div>
         </section>
       )}
