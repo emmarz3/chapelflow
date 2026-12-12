@@ -72,7 +72,7 @@ def _set_event_optional(event):
         event_schedule__occurrence_start__gte=timezone.now(),
     )
     unsafe = sessions.filter(attendance_requirement=AttendanceRequirement.REQUIRED).filter(
-        Q(records__isnull=False) | Q(is_open=False)
+        Q(records__isnull=False) | Q(is_open=False) | ~Q(state="OPEN")
     ).distinct()
     if unsafe.exists():
         raise ValueError(
@@ -85,6 +85,7 @@ def _set_event_optional(event):
         sessions.filter(
             attendance_requirement=AttendanceRequirement.REQUIRED,
             is_open=True,
+            state="OPEN",
         ).update(attendance_requirement=AttendanceRequirement.OPTIONAL)
 
 
@@ -254,7 +255,7 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
                 session = AttendanceSession.objects.create(**session_values)
             else:
                 if session.attendance_requirement == AttendanceRequirement.REQUIRED:
-                    if session.records.exists() or not session.is_open:
+                    if session.records.exists() or not session.is_open or getattr(session, "state", "OPEN") != "OPEN":
                         return error_response(
                             "A historical or compulsory attendance session already exists for this Carol occurrence. "
                             "Do not reuse it; ask Chapel administration to create a new event occurrence.",
