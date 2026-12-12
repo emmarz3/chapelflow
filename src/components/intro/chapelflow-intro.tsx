@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../../features/auth-context";
@@ -190,6 +191,28 @@ export function ChapelFlowIntro() {
 
   return (
     <div className="cf-intro" ref={overlayRef} role="presentation">
+      <div className="cf-intro__winter-effects" aria-hidden="true">
+        <div className="cf-intro__garland cf-intro__garland--left"><i /><i /><i /></div>
+        <div className="cf-intro__garland cf-intro__garland--right"><i /><i /><i /></div>
+        <div className="cf-intro__hanging-ornament cf-intro__hanging-ornament--left" />
+        <div className="cf-intro__hanging-ornament cf-intro__hanging-ornament--right" />
+        <div className="cf-intro__snow">
+          {Array.from({ length: 32 }, (_, index) => (
+            <span
+              key={index}
+              className="cf-intro__snowflake"
+              style={{
+                left: `${(index * 37 + 11) % 100}%`,
+                animationDelay: `-${(index % 11) * 1.7}s`,
+                animationDuration: `${11 + (index % 7) * 2}s`,
+                fontSize: `${8 + (index % 5) * 3}px`,
+              } as CSSProperties}
+            >
+              {index % 4 === 0 ? "✧" : "❄"}
+            </span>
+          ))}
+        </div>
+      </div>
       <div className="cf-intro__brand-scene" aria-hidden="true">
         <div className="cf-intro__edge" aria-hidden="true" />
         <div className="cf-intro__brand-lockup">
