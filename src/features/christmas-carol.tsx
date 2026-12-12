@@ -693,10 +693,6 @@ export function CarolProgrammePage() {
     () => sections.filter((section) => section.is_published).flatMap((section) => (section.items || []).filter((item) => item.is_published)),
     [sections],
   );
-  const liveItems = useMemo(
-    () => sections.filter((section) => section.is_published).flatMap((section) => (section.items || []).filter((item) => item.is_published)),
-    [sections],
-  );
   const filteredSections = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return sections;
