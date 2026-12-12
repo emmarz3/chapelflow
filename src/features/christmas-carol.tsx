@@ -292,7 +292,7 @@ export function CarolDashboardCard() {
           <Link to={details?.event_id ? `/events/${details.event_id}` : "/events"} className="carol-dashboard-card__event-link">View event details</Link>
         </div>
       </div>
-      {configuration?.active !== false && configuration?.decorations_enabled !== false && <div className="carol-dashboard-card__snow" aria-hidden="true">✦　❄　✧</div>}
+      {configuration?.active !== false && configuration?.decorations_enabled !== false && <div className="carol-dashboard-card__snow" aria-hidden="true">✦ ❄ ✧</div>}
     </section>
   );
 }
