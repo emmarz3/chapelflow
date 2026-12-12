@@ -41,6 +41,8 @@ class CarolAnnouncementSerializer(serializers.ModelSerializer):
 
 class CarolProgrammePublicSerializer(serializers.ModelSerializer):
     event_title = serializers.CharField(source="event.title", read_only=True)
+    event_branch_id = serializers.CharField(source="event.branch_id", read_only=True)
+    event_schedules = serializers.SerializerMethodField()
     event_start_time = serializers.DateTimeField(source="event.start_time", read_only=True)
     event_end_time = serializers.DateTimeField(source="event.end_time", read_only=True)
     venue = serializers.SerializerMethodField()
@@ -53,7 +55,18 @@ class CarolProgrammePublicSerializer(serializers.ModelSerializer):
         fields = [
             "id", "slug", "title", "subtitle", "introduction", "theme",
             "livestream_url", "is_published", "event_title", "event_start_time",
-            "event_end_time", "venue", "sections", "announcements", "live_state",
+            "event_end_time", "event_branch_id", "event_schedules", "venue", "sections", "announcements", "live_state",
+        ]
+
+    def get_event_schedules(self, programme):
+        return [
+            {
+                "id": str(schedule.id),
+                "occurrence_start": schedule.occurrence_start,
+                "occurrence_end": schedule.occurrence_end,
+                "is_cancelled": schedule.is_cancelled,
+            }
+            for schedule in programme.event.schedules.order_by("occurrence_start")
         ]
 
     def get_venue(self, programme):
@@ -86,14 +99,36 @@ class CarolProgrammePublicSerializer(serializers.ModelSerializer):
 
 class CarolProgrammeWriteSerializer(serializers.ModelSerializer):
     event = serializers.PrimaryKeyRelatedField(queryset=Event.objects.all())
+    event_branch_id = serializers.CharField(source="event.branch_id", read_only=True)
+    event_schedules = serializers.SerializerMethodField()
 
     class Meta:
         model = CarolProgramme
         fields = [
             "id", "event", "slug", "title", "subtitle", "introduction",
-            "theme", "livestream_url", "is_published",
+            "theme", "livestream_url", "is_published", "event_branch_id", "event_schedules",
         ]
-        read_only_fields = ["id"]
+        read_only_fields = ["id", "event_branch_id", "event_schedules"]
+
+    def get_event_schedules(self, programme):
+        return [
+            {
+                "id": str(schedule.id),
+                "occurrence_start": schedule.occurrence_start,
+                "occurrence_end": schedule.occurrence_end,
+                "is_cancelled": schedule.is_cancelled,
+            }
+            for schedule in programme.event.schedules.order_by("occurrence_start")
+        ]
+
+    def validate_event(self, event):
+        from common.permissions.scoping import user_can_access_branch
+        request = self.context.get("request")
+        if request and request.user.is_authenticated and not user_can_access_branch(request.user, event.branch_id):
+            raise serializers.ValidationError("You cannot select an event from another chapel branch.")
+        if self.instance and self.instance.event_id != event.id:
+            raise serializers.ValidationError("The event linked to a Carol programme cannot be changed after creation.")
+        return event
 
 
 class CarolLiveStateSerializer(serializers.ModelSerializer):
