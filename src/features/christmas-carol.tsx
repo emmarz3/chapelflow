@@ -148,6 +148,21 @@ function formatEventDate(value?: string) {
   }).format(date);
 }
 
+function formatEventDateTime(value?: string) {
+  if (!value) return "Time to be announced";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Time to be announced";
+  return new Intl.DateTimeFormat("en-NG", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Africa/Lagos",
+  }).format(date);
+}
+
 function formatEventTime(value?: string) {
   if (!value) return "Time to be announced";
   const date = new Date(value);
@@ -699,6 +714,16 @@ export function CarolProgrammePage() {
   const liveCurrentIndex = liveItems.findIndex((item) => item.id === liveState?.current_item);
   const liveCurrentItem = liveCurrentIndex >= 0 ? liveItems[liveCurrentIndex] : undefined;
   const liveNextItem = liveCurrentIndex >= 0 ? liveItems[liveCurrentIndex + 1] : liveItems[0];
+  const availableCarolSchedules = useMemo(
+    () => (programme?.event_schedules || [])
+      .filter((schedule) => !schedule.is_cancelled && new Date(schedule.occurrence_end).getTime() > now)
+      .sort((a, b) => new Date(a.occurrence_start).getTime() - new Date(b.occurrence_start).getTime()),
+    [programme?.event_schedules, now],
+  );
+  const attendanceWindowOpen = availableCarolSchedules.some((schedule) =>
+    new Date(schedule.occurrence_start).getTime() <= now && new Date(schedule.occurrence_end).getTime() > now,
+  );
+  const nextCarolSchedule = availableCarolSchedules[0];
   const eventDate = programme?.event_start_time;
   const publicAnnouncements = programme?.announcements || [];
   const carolResources = canManage ? adminResourcesQuery.data || [] : publicResourcesQuery.data || [];
@@ -1433,9 +1458,10 @@ export function CarolProgrammePage() {
                   <div className="carol-admin-form">
                     <h3>Voluntary Carol attendance</h3>
                     <p>This creates or reuses the Carol's event-specific OPTIONAL attendance session. Open it when the event is ready for check-in; authorised ushers continue using the existing ChapelFlow QR scanner.</p>
-                    <button type="button" className="carol-button carol-button--primary" onClick={() => openCarolAttendance.mutate()} disabled={openCarolAttendance.isPending}>
+                    <button type="button" className="carol-button carol-button--primary" onClick={() => openCarolAttendance.mutate()} disabled={openCarolAttendance.isPending || !attendanceWindowOpen}>
                       {openCarolAttendance.isPending ? "Preparing voluntary check-in…" : "Open Carol QR attendance"}
                     </button>
+                    {!attendanceWindowOpen && <small className="carol-muted">{nextCarolSchedule ? `The existing usher QR check-in opens at ${formatEventDateTime(nextCarolSchedule.occurrence_start)}.` : "Add a valid event schedule before opening Carol attendance. Check-in cannot open outside the official event window."}</small>}
                     {openCarolAttendance.isSuccess && <div className="carol-success-note"><p>Carol check-in session is ready and classified OPTIONAL. The existing usher scanner will use this event-specific session.</p><Link to="/usher/attendance" className="carol-text-link"><ExternalLink/> Open existing usher QR scanner</Link></div>}
                     {openCarolAttendance.isError && <p className="carol-form-error">{(openCarolAttendance.error as Error).message}</p>}
                   </div>
