@@ -18,6 +18,7 @@ import {
 } from "./home-sections";
 import { RequestModal, type RequestTarget } from "./request-modal";
 import { ChristmasHomeBanner } from "../christmas-carol";
+import { ChristmasEffects } from "../../components/christmas/christmas-effects";
 import { SmartLink } from "./smart-link";
 import { useNow, usePublicHomepage, useRegistered } from "./use-homepage";
 
@@ -328,6 +329,7 @@ export function HomePage() {
     <div className="cuc-home">
       <AnnouncementTicker content={content} />
       <section className="cuc-home__hero">
+        <ChristmasEffects variant="home" />
         <div className="cuc-home__hero-copy">
           {hero.eyebrow && <p className="cuc-home__eyebrow">{hero.eyebrow}</p>}
           <h1>

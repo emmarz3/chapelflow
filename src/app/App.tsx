@@ -6,6 +6,7 @@ import { ChapelFlowIntroGate } from "../components/intro/chapelflow-intro-gate";
 import { RouteScrollManager } from "../components/route-scroll";
 import { ToastProvider } from "../components/toast-provider";
 import { CookieConsent } from "../features/cookie-consent";
+import { ChristmasEffects } from "../components/christmas/christmas-effects";
 import {
   ErrorBoundary,
   ErrorIndexPage,
@@ -106,6 +107,7 @@ export function App() {
   return (
     <>
       <ChapelFlowIntroGate />
+      <ChristmasEffects />
       <RouteScrollManager />
       <ToastProvider>
         <ErrorBoundary>
