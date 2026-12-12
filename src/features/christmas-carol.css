@@ -180,3 +180,12 @@
 @media(prefers-reduced-motion:reduce){
   .carol-page *, .carol-home-banner *, .carol-dashboard-card *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+.carol-upper-room-resource__image{display:block;width:100%;max-height:190px;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
+.carol-upper-room-resource video{display:block;width:100%;max-width:100%;border-radius:8px}
+.carol-report-dialog{position:fixed;z-index:100;inset:0;padding:18px;display:grid;place-items:center;background:rgba(22,14,29,.56);backdrop-filter:blur(4px)}
+.carol-report-dialog__panel{width:min(100%,480px);max-height:min(90vh,720px);overflow:auto;padding:22px;border:1px solid #e8ddec;border-radius:16px;background:var(--surface,#fff);box-shadow:0 22px 60px rgba(20,10,30,.26)}
+.carol-report-dialog__panel h3{margin:0 0 8px;color:var(--text);font-size:21px;line-height:1.25}
+.carol-report-dialog__panel>p:not(.carol-eyebrow){margin:0;color:var(--text-muted);font-size:13px;line-height:1.55}
+.carol-report-dialog__actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+@media(max-width:480px){.carol-report-dialog{padding:12px}.carol-report-dialog__panel{padding:17px}.carol-report-dialog__actions{flex-direction:column-reverse}.carol-report-dialog__actions .carol-button{width:100%}}
