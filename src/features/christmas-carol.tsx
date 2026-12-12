@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import {
-  ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight,
-  Clock3, Copy, Download, ExternalLink, Gift, Heart, MapPin, Megaphone, Music2,
+  ArrowRight, BookOpen, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
+  Clock3, Copy, Download, ExternalLink, Gift, Heart, MapPin, Megaphone,
   Pause, Play, Radio, Search, Share2, Snowflake, Sparkles, WifiOff, X,
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -69,7 +69,7 @@ type CarolProgramme = {
     ended_at?: string | null;
   };
 };
-type CarolAnnouncementItem = { id: string; title: string; body: string; priority: string; published_at?: string };
+type CarolAnnouncementItem = { id: string; title: string; body: string; priority: string; is_published: boolean; published_at?: string };
 type CarolResource = { id: string; programme: string; resource_type: string; title: string; summary?: string; body?: string; scripture_reference?: string; media_url?: string; published_on?: string; sort_order?: number; is_published: boolean };
 type ChristmasOutreach = { id: string; branch: string; title: string; summary?: string; details?: string; location?: string; start_date?: string; end_date?: string; contact_name?: string; contact_email?: string; contact_phone?: string; participation_url?: string; is_published: boolean };
 type ChristmasPrayer = { id: string; body: string; display_label?: string; display_name?: string; is_anonymous?: boolean; allow_public?: boolean; status?: string; created_at: string };
@@ -540,7 +540,8 @@ export function CarolProgrammePage() {
   }, [search, sections]);
 
   useEffect(() => {
-    if (!activeItemId && allItems.length) setActiveItemId(allItems[0].id);
+    const firstItem = allItems[0];
+    if (!activeItemId && firstItem) setActiveItemId(firstItem.id);
   }, [activeItemId, allItems]);
 
   const activeItem = allItems.find((item) => item.id === activeItemId) || allItems[0];
@@ -640,7 +641,8 @@ export function CarolProgrammePage() {
     context.lineWidth = 2;
     context.strokeRect(92, 92, 1016, 1316);
 
-    [[160,170,10],[1040,180,8],[180,1300,9],[1020,1290,11],[600,250,5],[600,1190,5]].forEach(([x,y,radius]) => {
+    const ornaments: [number, number, number][] = [[160,170,10],[1040,180,8],[180,1300,9],[1020,1290,11],[600,250,5],[600,1190,5]];
+    ornaments.forEach(([x,y,radius]) => {
       context.beginPath();
       context.arc(x, y, radius, 0, Math.PI * 2);
       context.fillStyle = accent;
