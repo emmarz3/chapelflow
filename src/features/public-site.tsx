@@ -45,7 +45,6 @@ import type { EventSummary } from "../types/domain";
 import { LivePublicDetailPage, LivePublicPage } from "./live-public";
 import { SponsoredCard } from "./advertising";
 import { ChristmasHomeBanner } from "./christmas-carol";
-import { ChristmasEffects } from "../components/christmas/christmas-effects";
 import "./mobile-menu.css";
 
 const publicNav = [
@@ -112,7 +111,6 @@ export function PublicLayout() {
           <Menu />
         </button>
       </header>
-      {location.pathname === "/" && <ChristmasEffects variant="home" />}
       {open && (
         <div className="mobile-menu" id="public-mobile-menu" role="dialog" aria-modal="true" aria-label="Site navigation">
           <button

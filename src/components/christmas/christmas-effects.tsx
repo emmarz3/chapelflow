@@ -1,19 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
 import type { CSSProperties } from "react";
-import { api } from "../../lib/api";
 import "./christmas-effects.css";
-
-type ChristmasVisualSettings = {
-  active?: boolean;
-  enabled?: boolean;
-  snow_enabled?: boolean;
-  decorations_enabled?: boolean;
-};
-
-type ChristmasEffectsProps = {
-  variant: "home" | "dashboard";
-};
 
 type FlakeConfig = {
   left: number;
@@ -24,27 +11,23 @@ type FlakeConfig = {
   opacity: number;
 };
 
-const FLAKES: FlakeConfig[] = Array.from({ length: 64 }, (_, index) => ({
+const FLAKES: FlakeConfig[] = Array.from({ length: 72 }, (_, index) => ({
   left: (index * 43 + 7) % 100,
-  delay: (index * 7) % 17,
-  duration: 8.5 + (index % 6) * 1.15,
-  size: 14 + (index % 5) * 2,
-  drift: -45 + ((index * 19) % 91),
+  delay: (index * 7) % 15,
+  duration: 9 + (index % 6) * 1.25,
+  size: 3.1 + (index % 4) * 0.55,
+  drift: -42 + ((index * 19) % 85),
   opacity: 0.8 + (index % 4) * 0.06,
 }));
 
-function SnowflakeShape() {
-  return (
-    <svg className="cf-christmas-snowflake__shape" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 1.5v21M3 6.75l18 10.5M3 17.25l18-10.5M12 1.5 9.7 4.6M12 1.5l2.3 3.1M12 22.5l-2.3-3.1M12 22.5l2.3-3.1M3 6.75l3.7.2M3 6.75l1.2 3M21 17.25l-3.7-.2M21 17.25l-1.2-3M3 17.25l3.7-.2M3 17.25l1.2-3M21 6.75l-3.7.2M21 6.75l-1.2 3" />
-    </svg>
-  );
+function SnowDroplet() {
+  return <span className="cf-christmas-snowflake__drop" />;
 }
 
-function Snowfall({ variant }: { variant: "home" | "dashboard" }) {
-  const flakes = variant === "home" ? FLAKES : FLAKES.slice(0, 14);
+function Snowfall() {
+  const flakes = FLAKES;
   return (
-    <div className={"cf-christmas-snowfall cf-christmas-snowfall--" + variant} aria-hidden="true">
+    <div className="cf-christmas-snowfall cf-christmas-snowfall--home" aria-hidden="true">
       {flakes.map((flake, index) => (
         <span
           className="cf-christmas-snowflake"
@@ -54,7 +37,7 @@ function Snowfall({ variant }: { variant: "home" | "dashboard" }) {
               left: flake.left + "%",
               top: "0px",
               width: flake.size + "px",
-              height: flake.size + "px",
+              height: flake.size * 1.55 + "px",
               animationDelay: "-" + flake.delay + "s",
               animationDuration: flake.duration + "s",
               opacity: flake.opacity,
@@ -63,7 +46,7 @@ function Snowfall({ variant }: { variant: "home" | "dashboard" }) {
             } as CSSProperties
           }
         >
-          <SnowflakeShape />
+          <SnowDroplet />
         </span>
       ))}
     </div>
@@ -168,45 +151,17 @@ function HomeDecorations() {
   );
 }
 
-function DashboardAccents() {
-  return (
-    <div className="cf-christmas-dashboard-accents" aria-hidden="true">
-      <span>✦</span><span>✧</span><span>✦</span>
-    </div>
-  );
-}
-
-export function ChristmasEffects({ variant }: ChristmasEffectsProps) {
-  const settings = useQuery({
-    queryKey: ["christmas-mode-settings"],
-    queryFn: () => api.get<{ data: ChristmasVisualSettings }>("/christmas/settings/"),
-    staleTime: 60_000,
-    retry: false,
-    enabled: variant !== "home",
-  });
-  const configuration = settings.data?.data;
-
-  // The public homepage must not disappear because the backend date window is
-  // stale or a cached seasonal toggle is disabled. Dashboard accents remain
-  // governed by the existing Super Admin settings.
-  const isHomepage = variant === "home";
-  const active = isHomepage ? true : configuration?.active ?? configuration?.enabled ?? true;
-  const snowEnabled = isHomepage ? true : configuration?.snow_enabled ?? true;
-  const decorationsEnabled = isHomepage ? true : configuration?.decorations_enabled ?? true;
-
-  if (!active || (!snowEnabled && !decorationsEnabled)) return null;
+export function ChristmasEffects() {
   if (typeof document === "undefined") return null;
 
-  const visualLayer = (
-    <div className={"cf-christmas-effects-root cf-christmas-effects-root--" + variant}>
-      {snowEnabled && <Snowfall variant={variant} />}
-      {decorationsEnabled && (
-        variant === "home" ? <HomeDecorations /> : <DashboardAccents />
-      )}
-    </div>
+  // One shared seasonal layer lives at document.body level. This keeps the
+  // decorations visible on every route, including login and registration,
+  // without being clipped by route layouts, videos, or page overflow.
+  return createPortal(
+    <>
+      <Snowfall />
+      <HomeDecorations />
+    </>,
+    document.body,
   );
-
-  // Portal directly to body so page wrappers, hero overflow and motion
-  // transforms cannot clip or trap the fixed seasonal layers.
-  return createPortal(visualLayer, document.body);
 }

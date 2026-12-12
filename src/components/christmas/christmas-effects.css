@@ -15,32 +15,27 @@
   position: absolute;
   display: block;
   color: #fff;
-  filter: drop-shadow(0 0 1.5px rgba(28, 20, 40, 0.96)) drop-shadow(0 0 5px rgba(255, 255, 255, 0.9));
+  filter: drop-shadow(0 0 1.4px rgba(42, 28, 53, 0.96)) drop-shadow(0 0 3px rgba(255, 255, 255, 0.96));
   animation: cf-christmas-fall linear infinite;
   animation-fill-mode: both;
   will-change: transform;
 }
-.cf-christmas-snowflake__shape {
+.cf-christmas-snowflake__drop {
   display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.15;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  border-radius: 85% 85% 85% 12%;
+  transform: rotate(-45deg);
+  background: linear-gradient(145deg, #ffffff 0%, #f5fbff 48%, #c6e2f5 100%);
+  box-shadow: 0 0 2px rgba(255, 255, 255, 0.96), 0 0 2px rgba(58, 37, 75, 0.88);
 }
 .cf-christmas-snowfall--home .cf-christmas-snowflake {
   color: #fff;
   opacity: .86 !important;
 }
-.cf-christmas-snowfall--dashboard .cf-christmas-snowflake {
-  color: rgba(255, 255, 255, 0.92);
-}
 @keyframes cf-christmas-fall {
-  0% { transform: translate3d(0, -16vh, 0) rotate(0deg); }
-  100% { transform: translate3d(calc(var(--cf-snow-drift) * -0.45), 116vh, 0) rotate(360deg); }
+  0% { transform: translate3d(0, -14vh, 0) rotate(0deg); }
+  100% { transform: translate3d(calc(var(--cf-snow-drift) * -0.45), 116vh, 0) rotate(180deg); }
 }
 .cf-christmas-home-decor {
   z-index: 36;
@@ -144,23 +139,9 @@
   height: auto;
   opacity: .74;
 }
-.cf-christmas-dashboard-accents {
-  z-index: 5;
-}
-.cf-christmas-dashboard-accents span {
-  position: absolute;
-  color: rgba(196, 168, 103, 0.44);
-  font-size: 12px;
-  animation: cf-christmas-twinkle 4s ease-in-out infinite;
-}
-.cf-christmas-dashboard-accents span:nth-child(1) { top: 16%; right: 7%; }
-.cf-christmas-dashboard-accents span:nth-child(2) { top: 44%; left: 2%; animation-delay: -1.4s; }
-.cf-christmas-dashboard-accents span:nth-child(3) { bottom: 18%; right: 12%; animation-delay: -2.5s; }
 
 @media (max-width: 720px) {
-  .cf-christmas-snowfall--home .cf-christmas-snowflake:nth-child(n + 21) { display: none; }
-  .cf-christmas-snowfall--dashboard .cf-christmas-snowflake:nth-child(n + 10) { display: none; }
-  .cf-christmas-snowfall--home .cf-christmas-snowflake:nth-child(n + 33) { display: none; }
+  .cf-christmas-snowfall--home .cf-christmas-snowflake:nth-child(n + 43) { display: none; }
   .cf-christmas-snowflake { opacity: .82 !important; }
   .cf-christmas-garland { top: max(58px, env(safe-area-inset-top)); height: 44px; }
   .cf-christmas-ornament { height: 38px; }
@@ -174,7 +155,6 @@
   .cf-christmas-decor__tree { width: 48px; right: 6px; bottom: calc(78px + env(safe-area-inset-bottom)); opacity: .48; }
   .cf-christmas-decor__wreath { width: 35px; left: 5px; bottom: calc(78px + env(safe-area-inset-bottom)); opacity: .45; }
   .cf-christmas-decor__gifts { width: 45px; left: 40px; bottom: calc(78px + env(safe-area-inset-bottom)); opacity: .45; }
-  .cf-christmas-dashboard-accents span:nth-child(2) { display: none; }
 }
 @media (max-width: 380px) {
   .cf-christmas-garland { height: 36px; }
@@ -194,9 +174,6 @@
   .cf-christmas-ornament,
   .cf-christmas-star,
   .cf-christmas-decor__tree-star,
-  .cf-christmas-dashboard-accents span {
-    animation: none !important;
-  }
 }
 
 /* Small brass bells and restrained snow trim complete the garland details. */
