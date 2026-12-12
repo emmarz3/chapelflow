@@ -179,6 +179,20 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             return error_response("You are not authorised to approve this Carol programme.", status=403)
         if not user_has_completed_required_mfa(request.user):
             return error_response("Complete your required authenticator setup before approving the programme.", status=403)
+        from .models import CarolProgrammeItem
+        unlicensed_items = CarolProgrammeItem.objects.filter(
+            section__programme=programme,
+            section__is_published=True,
+            is_published=True,
+        ).filter(
+            Q(lyrics__gt="") | Q(chorus__gt="") | Q(audio_url__gt=""),
+            publication_rights_confirmed=False,
+        )
+        if unlicensed_items.exists():
+            return error_response(
+                "Confirm that all published lyrics and audio are public-domain, original, or appropriately licensed before approving the programme.",
+                status=400,
+            )
         if programme.is_published:
             return error_response("Unpublish the programme before approving a new version.", status=409)
         published_sections = programme.sections.filter(is_published=True)
