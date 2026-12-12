@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { QrCode, X } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { CHAPELFLOW_PUBLIC_URL } from "./usher-website-qr";
 import { UsherCheckpointQr } from "./usher-attendance";
 import "./usher-qr-panel.css";
