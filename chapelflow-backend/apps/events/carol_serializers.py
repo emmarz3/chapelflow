@@ -1,8 +1,12 @@
 from rest_framework import serializers
 
+from apps.uploads.models import Upload, UploadCategory
+from apps.uploads.serializers import UploadSerializer
+from common.permissions.media import user_has_media_management_access
+
 from .models import (
     CarolAnnouncement, CarolLiveState, CarolProgramme, CarolProgrammeItem,
-    CarolSection, ChristmasModeSettings, Event,
+    CarolSection, ChristmasModeSettings, Event, ChristmasPrayerReport,
 )
 
 
@@ -68,6 +72,7 @@ class CarolAnnouncementSerializer(serializers.ModelSerializer):
 
 class CarolProgrammePublicSerializer(serializers.ModelSerializer):
     event_title = serializers.CharField(source="event.title", read_only=True)
+    event_id = serializers.CharField(source="event.id", read_only=True)
     event_branch_id = serializers.CharField(source="event.branch_id", read_only=True)
     event_schedules = serializers.SerializerMethodField()
     event_start_time = serializers.DateTimeField(source="event.start_time", read_only=True)
@@ -81,7 +86,7 @@ class CarolProgrammePublicSerializer(serializers.ModelSerializer):
         model = CarolProgramme
         fields = [
             "id", "slug", "title", "subtitle", "introduction", "theme",
-            "livestream_url", "is_published", "event_title", "event_start_time",
+            "livestream_url", "is_published", "event_title", "event_id", "event_start_time",
             "event_end_time", "event_branch_id", "event_schedules", "venue", "sections", "announcements", "live_state",
         ]
 
@@ -112,11 +117,12 @@ class CarolProgrammePublicSerializer(serializers.ModelSerializer):
         state = getattr(programme, "live_state", None)
         if state is None:
             return {
-                "is_live": False, "current_item": None, "organiser_message": "",
+                "is_live": False, "is_paused": False, "current_item": None, "organiser_message": "",
                 "started_at": None, "ended_at": None,
             }
         return {
             "is_live": state.is_live,
+            "is_paused": state.is_paused,
             "current_item": str(state.current_item_id) if state.current_item_id else None,
             "organiser_message": state.organiser_message,
             "started_at": state.started_at,
@@ -161,7 +167,7 @@ class CarolProgrammeWriteSerializer(serializers.ModelSerializer):
 class CarolLiveStateSerializer(serializers.ModelSerializer):
     class Meta:
         model = CarolLiveState
-        fields = ["is_live", "current_item", "organiser_message", "started_at", "ended_at", "updated_at"]
+        fields = ["is_live", "is_paused", "current_item", "organiser_message", "started_at", "ended_at", "updated_at"]
         read_only_fields = ["started_at", "ended_at", "updated_at"]
 
 
@@ -170,7 +176,8 @@ class ChristmasModeSettingsSerializer(serializers.ModelSerializer):
         model = ChristmasModeSettings
         fields = [
             "enabled", "snow_enabled", "decorations_enabled",
-            "homepage_banner_enabled", "carol_hub_enabled", "start_date", "end_date",
+            "homepage_banner_enabled", "carol_hub_enabled", "countdown_enabled",
+            "event_visibility_enabled", "start_date", "end_date",
         ]
 
 
@@ -178,14 +185,27 @@ from .models import ChristmasOutreachInitiative, ChristmasPrayerSubmission, Chri
 
 
 class ChristmasResourceSerializer(serializers.ModelSerializer):
+    upload = serializers.PrimaryKeyRelatedField(
+        queryset=Upload.objects.filter(category=UploadCategory.MEDIA_CONTENT),
+        required=False,
+        allow_null=True,
+    )
+    media_url = serializers.SerializerMethodField()
+    external_url = serializers.URLField(source="media_url", required=False, allow_blank=True)
+
     class Meta:
         model = ChristmasResource
         fields = [
             "id", "programme", "resource_type", "title", "summary", "body",
-            "scripture_reference", "media_url", "published_on", "sort_order",
-            "is_published", "created_at", "updated_at",
+            "scripture_reference", "media_url", "external_url", "upload",
+            "published_on", "sort_order", "is_published", "created_at", "updated_at",
         ]
-        read_only_fields = ["id", "created_at", "updated_at"]
+        read_only_fields = ["id", "media_url", "created_at", "updated_at"]
+
+    def get_media_url(self, resource):
+        if resource.upload_id:
+            return UploadSerializer(resource.upload, context=self.context).data["file_url"]
+        return resource.media_url
 
     def validate_programme(self, programme):
         from common.permissions.scoping import user_can_access_branch
@@ -194,6 +214,19 @@ class ChristmasResourceSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("You cannot manage resources for this chapel branch.")
         return programme
 
+    def validate_upload(self, upload):
+        if upload is None:
+            return upload
+        request = self.context.get("request")
+        if not request or not user_has_media_management_access(request.user):
+            raise serializers.ValidationError("Only the authorised Media Unit or Chapel media managers can attach published media.")
+        programme = self.initial_data.get("programme")
+        if programme:
+            from .models import CarolProgramme
+            linked = CarolProgramme.objects.filter(pk=programme).select_related("event").first()
+            if linked and upload.branch_id and upload.branch_id != linked.event.branch_id:
+                raise serializers.ValidationError("The selected media belongs to a different chapel branch.")
+        return upload
 
 class ChristmasOutreachSerializer(serializers.ModelSerializer):
     class Meta:
@@ -269,4 +302,45 @@ class ChristmasPrayerModerationSerializer(serializers.ModelSerializer):
     def validate_status(self, value):
         if value not in [ChristmasPrayerSubmission.Status.APPROVED, ChristmasPrayerSubmission.Status.REJECTED]:
             raise serializers.ValidationError("Choose Approved or Rejected.")
+        return value
+
+
+class ChristmasPrayerReportSerializer(serializers.ModelSerializer):
+    prayer_id = serializers.CharField(source="prayer_id", read_only=True)
+    prayer_body = serializers.CharField(source="prayer.body", read_only=True)
+    reporter_name = serializers.CharField(source="reporter.full_name", read_only=True)
+
+    class Meta:
+        model = ChristmasPrayerReport
+        fields = [
+            "id", "prayer_id", "prayer_body", "reporter_name",
+            "reason", "details", "status", "review_note",
+            "created_at", "reviewed_at",
+        ]
+        read_only_fields = fields
+
+
+class ChristmasPrayerReportCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ChristmasPrayerReport
+        fields = ["reason", "details"]
+
+    def validate_reason(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Choose a reason for reporting this prayer.")
+        return value[:80]
+
+    def validate_details(self, value):
+        return value.strip()[:500]
+
+
+class ChristmasPrayerReportModerationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ChristmasPrayerReport
+        fields = ["status", "review_note"]
+
+    def validate_status(self, value):
+        if value not in [ChristmasPrayerReport.Status.REVIEWED, ChristmasPrayerReport.Status.DISMISSED]:
+            raise serializers.ValidationError("Choose Reviewed or Dismissed.")
         return value
