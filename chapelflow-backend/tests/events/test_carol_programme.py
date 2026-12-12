@@ -23,6 +23,7 @@ def carol_admin(branch_a):
         PermissionCodes.EVENTS_UPDATE,
         PermissionCodes.EVENTS_DELETE,
         PermissionCodes.ATTENDANCE_CREATE,
+        PermissionCodes.ATTENDANCE_VIEW,
     )
     user = User.objects.create_user(
         email="carol-admin@test.com",
@@ -194,6 +195,30 @@ class TestCarolProgramme:
         assert session.attendance_requirement == AttendanceRequirement.OPTIONAL
         assert session.is_open is True
         assert session_response.data["data"]["attendance_requirement"] == "OPTIONAL"
+
+        carol_register = api_client.get(
+            f"/api/v1/carol-programmes/{programme.id}/attendance-report/",
+        )
+        assert carol_register.status_code == 200, carol_register.data
+        assert carol_register.data["data"]["event_id"] == str(event.id)
+        assert carol_register.data["data"]["total_check_ins"] == 0
+        assert len(carol_register.data["data"]["sessions"]) == 1
+        assert carol_register.data["data"]["sessions"][0]["attendance_requirement"] == "OPTIONAL"
+
+        # A completed OPTIONAL Carol session is visible as voluntary participation,
+        # but is not a compulsory service and cannot create a missed-service absence.
+        session.is_open = False
+        session.state = "CLOSED"
+        session.closed_at = timezone.now()
+        session.save(update_fields=["is_open", "state", "closed_at"])
+        monthly = api_client.get(
+            "/api/v1/attendance/sessions/monthly-report/",
+            {"month": timezone.localdate().strftime("%Y-%m"), "branch": str(branch_a.id)},
+        )
+        assert monthly.status_code == 200, monthly.data
+        assert monthly.data["data"]["compulsory_session_count"] == 0
+        assert monthly.data["data"]["voluntary_session_count"] == 1
+        assert monthly.data["data"]["sunday_absentees"] == []
 
     def test_unpublished_announcement_does_not_appear_publicly(self, api_client, branch_a, carol_admin):
         from apps.events.models import CarolAnnouncement, CarolProgramme
