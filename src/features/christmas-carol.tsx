@@ -871,6 +871,8 @@ export function CarolProgrammePage() {
       scripture_reference: String(data.get("scripture_reference") || "").trim(),
       media_url: String(data.get("media_url") || "").trim(),
       published_on: String(data.get("published_on") || "") || null,
+      upload: String(data.get("upload") || "") || null,
+      external_url: String(data.get("external_url") || "").trim(),
       sort_order: Number(data.get("sort_order") || 1),
       is_published: false,
     });
@@ -954,7 +956,7 @@ export function CarolProgrammePage() {
           </div>
         </div>
         {!online && <p className="carol-offline-banner"><WifiOff /> Offline mode — showing the last saved published programme.</p>}
-        {liveState?.is_live && <div className="carol-live-banner"><span className="carol-live-dot" /> LIVE CAROL <span>{liveState.organiser_message || "Follow the programme as it unfolds."}</span></div>}
+        {liveState?.is_live && <div className="carol-live-banner"><span className="carol-live-dot" /> {liveState.is_paused ? "LIVE CAROL · PAUSED" : "LIVE CAROL"} <span>{liveState.organiser_message || "Follow the programme as it unfolds."}</span></div>}
       </section>
 
       <section className="carol-attendance-info" aria-label="Voluntary attendance information">
@@ -1088,7 +1090,13 @@ export function CarolProgrammePage() {
               <label className="carol-field">Summary<input name="summary" maxLength={500}/></label>
               <label className="carol-field">Scripture reference<input name="scripture_reference"/></label>
               <label className="carol-field">Resource text<textarea name="body" rows={4}/></label>
-              <label className="carol-field">Approved media link<input name="media_url" type="url" placeholder="https://…"/></label>
+              {canManageMedia ? (
+                <>
+                  <label className="carol-field">Existing approved Media Unit upload<select name="upload" defaultValue=""><option value="">No upload selected</option>{(mediaUploadsQuery.data || []).map((upload) => <option key={upload.id} value={upload.id}>{upload.original_filename} · {(upload.size_bytes / (1024 * 1024)).toFixed(1)} MB</option>)}</select></label>
+                  <label className="carol-field">Approved external media link (optional)<input name="external_url" type="url" placeholder="https://…"/></label>
+                  <Link to="/app/media" className="carol-text-link"><ExternalLink/> Open existing Media Unit manager to upload files</Link>
+                </>
+              ) : <p className="carol-muted">Media attachments are managed through the existing Media Unit workflow. Ask an authorised Media Unit member to upload the recording, image or video, then attach it here.</p>}
               <button type="submit" className="carol-button carol-button--secondary" disabled={createChristmasResource.isPending}>Save resource draft</button>
             </form>
           )}
@@ -1102,7 +1110,7 @@ export function CarolProgrammePage() {
             <section className="carol-community-panel">
               <div className="carol-subheading"><Heart/><h3>Christmas Prayer Wall</h3></div>
               <p className="carol-muted">Prayer submissions are private by default. A message only appears here if the author explicitly allows public display and a Chapel moderator approves it.</p>
-              {(prayerWallQuery.data || []).map((prayer) => <article className="carol-prayer-card" key={prayer.id}><p>{prayer.body}</p><small>{prayer.display_label || "Chapel community member"} · {new Date(prayer.created_at).toLocaleDateString("en-NG")}</small></article>)}
+              {(prayerWallQuery.data || []).map((prayer) => <article className="carol-prayer-card" key={prayer.id}><p>{prayer.body}</p><small>{prayer.display_label || "Chapel community member"} · {new Date(prayer.created_at).toLocaleDateString("en-NG")}</small>{user && <button type="button" className="carol-text-link" onClick={() => { const reason = window.prompt("Why are you reporting this prayer?", "Inappropriate or harmful content"); if (!reason?.trim()) return; const details = window.prompt("Additional details (optional)", "") || ""; reportPrayer.mutate({ id: prayer.id, reason: reason.trim(), details }); }}>Report prayer</button>}</article>)}
               {!(prayerWallQuery.data || []).length && <p className="carol-muted">No public prayer messages have been approved yet.</p>}
               {user ? (
                 <form className="carol-admin-form" onSubmit={onSubmitPrayer}>
@@ -1144,6 +1152,9 @@ export function CarolProgrammePage() {
                   <h3>Prayer moderation queue</h3>
                   {(prayerSubmissionsQuery.data || []).map((prayer) => <article className="carol-prayer-moderation" key={prayer.id}><p>{prayer.body}</p><small>{prayer.is_anonymous ? "Anonymous" : prayer.display_name || "Member"} · public consent: {prayer.allow_public ? "Yes" : "No"}</small><div><button type="button" onClick={() => moderatePrayer.mutate({ id: prayer.id, status: "APPROVED" })} disabled={!prayer.allow_public}>Approve for public display</button><button type="button" onClick={() => moderatePrayer.mutate({ id: prayer.id, status: "REJECTED" })}>Reject</button></div></article>)}
                   {!(prayerSubmissionsQuery.data || []).length && <p className="carol-muted">No pending prayer submissions.</p>}
+                  {prayerReportsQuery.data?.map((report) => <article className="carol-prayer-moderation" key={report.id}><p>{report.prayer_body}</p><small>Reported by {report.reporter_name} · {report.reason}{report.details ? ` · ${report.details}` : ""}</small><div><button type="button" onClick={() => { moderatePrayer.mutate({ id: report.prayer_id, status: "REJECTED" }); reviewPrayerReport.mutate({ id: report.id, status: "REVIEWED" }); }}>Remove prayer from public wall</button><button type="button" onClick={() => reviewPrayerReport.mutate({ id: report.id, status: "DISMISSED" })}>Dismiss report</button></div></article>)}
+                  {!(prayerReportsQuery.data || []).length && <p className="carol-muted">No open prayer reports.</p>}
+                  {reportPrayer.isError && <p className="carol-form-error">{(reportPrayer.error as Error).message}</p>}
                 </div>
               </div>
               <div className="carol-admin-list">
