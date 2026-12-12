@@ -17,6 +17,7 @@ import {
   institutionalAccountService,
 } from "../services/chapelflow";
 import { ApiError } from "../lib/api";
+import { CarolDashboardCard } from "./christmas-carol";
 
 const roles = [
   ["CHAPLAIN", "Chaplain"],
@@ -228,6 +229,7 @@ export function InstitutionalAccountsPage() {
     );
   return (
     <div className="motion-feature">
+      <CarolDashboardCard />
       <PageHeader
         eyebrow="Super administration"
         title="Institutional accounts"
