@@ -189,3 +189,12 @@
 .carol-report-dialog__panel>p:not(.carol-eyebrow){margin:0;color:var(--text-muted);font-size:13px;line-height:1.55}
 .carol-report-dialog__actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
 @media(max-width:480px){.carol-report-dialog{padding:12px}.carol-report-dialog__panel{padding:17px}.carol-report-dialog__actions{flex-direction:column-reverse}.carol-report-dialog__actions .carol-button{width:100%}}
+
+.carol-dashboard-card--neutral{border-color:#4c266a;background:linear-gradient(115deg,#4c266a,#62447a)}
+.carol-dashboard-card--neutral .carol-eyebrow{color:#fff}
+.carol-dashboard-card--neutral .carol-dashboard-card__meta span{color:#fff}
+.carol-page--neutral{--carol-gold:#f4edf7;--carol-deep:#4c266a}
+.carol-page--neutral .carol-hero{background:linear-gradient(125deg,#4c266a,#61447a);box-shadow:0 14px 32px rgba(76,38,106,.12)}
+.carol-page--neutral .carol-hero__snow{display:none}
+.carol-page--neutral .carol-hero__emblem{border-color:rgba(255,255,255,.5);box-shadow:none}
+.carol-page--neutral .carol-hero__emblem-inner{border-color:rgba(255,255,255,.3);background:rgba(255,255,255,.06)}
