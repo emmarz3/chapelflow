@@ -16,7 +16,7 @@ from common.utils.responses import error_response, success_response
 from common.viewsets import StandardModelViewSet
 
 from .models import (
-    CarolAnnouncement, CarolLiveState, CarolProgramme,
+    CarolAnnouncement, CarolLiveState, CarolProgramme, CarolProgrammeItem,
     CarolSection, ChristmasModeSettings, ChristmasOutreachInitiative,
     ChristmasPrayerSubmission, ChristmasPrayerReport, ChristmasResource,
 )
