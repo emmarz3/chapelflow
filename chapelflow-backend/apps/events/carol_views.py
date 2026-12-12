@@ -45,7 +45,7 @@ def _set_event_optional(event):
         event_schedule__occurrence_start__gte=timezone.now(),
     )
     unsafe = sessions.filter(attendance_requirement=AttendanceRequirement.REQUIRED).filter(
-        Q(records__isnull=False) | Q(is_open=False) | Q(state=AttendanceSessionState.CLOSED)
+        Q(records__isnull=False) | Q(is_open=False) | ~Q(state=AttendanceSessionState.OPEN)
     ).distinct()
     if unsafe.exists():
         raise ValueError(
@@ -331,9 +331,8 @@ class ChristmasModeSettingsView(APIView):
 
     def get(self, request):
         settings, _ = ChristmasModeSettings.objects.get_or_create(pk=1)
-        from datetime import date
         active = settings.enabled
-        today = date.today()
+        today = timezone.localdate()
         if settings.start_date and today < settings.start_date:
             active = False
         if settings.end_date and today > settings.end_date:
