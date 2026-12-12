@@ -35,6 +35,22 @@ def carol_admin(branch_a):
     return user
 
 
+def _approve_and_publish(api_client, programme_id):
+    approved = api_client.post(
+        f"/api/v1/carol-programmes/{programme_id}/approve/",
+        {},
+        format="json",
+    )
+    assert approved.status_code == 200, approved.data
+    published = api_client.patch(
+        f"/api/v1/carol-programmes/{programme_id}/",
+        {"is_published": True},
+        format="json",
+    )
+    assert published.status_code == 200, published.data
+    return published
+
+
 @pytest.mark.django_db
 class TestCarolProgramme:
     def _event(self, branch_a):
@@ -93,12 +109,7 @@ class TestCarolProgramme:
         hymn = CarolProgrammeItem.objects.get(section=section)
         assert hymn.lyrics == "Verse one"
 
-        published = api_client.patch(
-            f"/api/v1/carol-programmes/{programme.id}/",
-            {"is_published": True},
-            format="json",
-        )
-        assert published.status_code == 200
+        _approve_and_publish(api_client, programme.id)
 
         public = api_client.get("/api/v1/carol-programmes/public/chrisland-university-carol-2026/")
         assert public.status_code == 200
@@ -124,10 +135,11 @@ class TestCarolProgramme:
             "event": str(event.id),
             "slug": "carol-announcement-test",
             "title": "Test Carol",
-            "is_published": True,
+            "is_published": False,
         }, format="json")
         assert response.status_code == 201
         programme = CarolProgramme.objects.get(event=event)
+        _approve_and_publish(api_client, programme.id)
         api_client.post("/api/v1/carol-announcements/", {
             "programme": str(programme.id),
             "title": "Rehearsal update",
@@ -154,10 +166,11 @@ class TestCarolProgramme:
             "event": str(event.id),
             "slug": "christmas-community-test",
             "title": "Christmas Community Test",
-            "is_published": True,
+            "is_published": False,
         }, format="json")
         assert created.status_code == 201
         programme = CarolProgramme.objects.get(event=event)
+        _approve_and_publish(api_client, programme.id)
 
         resource_response = api_client.post("/api/v1/christmas-resources/", {
             "programme": str(programme.id),
