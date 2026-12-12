@@ -234,7 +234,7 @@ export function CarolDashboardCard() {
     retry: false,
   });
   const configuration = settings.data?.data;
-  if (configuration?.active === false || configuration?.carol_hub_enabled === false) return null;
+  if (configuration?.active === false || configuration?.carol_hub_enabled === false || configuration?.event_visibility_enabled === false) return null;
   const details = programme.data;
   const eventEnded = details?.event_end_time
     ? new Date(details.event_end_time).getTime() <= now
@@ -276,7 +276,7 @@ export function ChristmasHomeBanner() {
     queryFn: () => api.get<{ data: ChristmasSettings }>("/christmas/settings/"),
     staleTime: 60_000,
   });
-  if (settings.data?.data?.active === false || settings.data?.data?.homepage_banner_enabled === false) return null;
+  if (settings.data?.data?.active === false || settings.data?.data?.homepage_banner_enabled === false || settings.data?.data?.carol_hub_enabled === false || settings.data?.data?.event_visibility_enabled === false) return null;
   return (
     <section className="carol-home-banner">
       <div className="carol-home-banner__decoration" aria-hidden="true"><Snowflake/><Sparkles/><Snowflake/></div>
@@ -984,6 +984,21 @@ export function CarolProgrammePage() {
   }
 
   const embedUrl = safeEmbedUrl(programme?.livestream_url);
+  const carolAccessDisabled = Boolean(
+    settings && (!settings.carol_hub_enabled || !settings.event_visibility_enabled),
+  );
+  if (carolAccessDisabled && !canManage) {
+    return (
+      <main className="carol-page">
+        <div className="carol-empty">
+          <BookOpen />
+          <h2>The Carol programme is currently unavailable</h2>
+          <p>The Chapel has temporarily disabled public access to this event. Please check back for updates.</p>
+          <Link to="/events" className="carol-button carol-button--primary">View chapel events</Link>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="carol-page">
