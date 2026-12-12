@@ -192,7 +192,7 @@ class ChristmasResourceSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
     media_url = serializers.SerializerMethodField()
-    external_url = serializers.URLField(source="media_url", required=False, allow_blank=True)
+    external_url = serializers.URLField(source="media_url", required=False, allow_blank=True, write_only=True)
 
     class Meta:
         model = ChristmasResource
