@@ -90,8 +90,6 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
     def get_serializer_class(self):
         if self.action == "public":
             return CarolProgrammePublicSerializer
-        if self.request.method in ("GET", "HEAD"):
-            return CarolProgrammePublicSerializer
         return CarolProgrammeWriteSerializer
 
     def perform_create(self, serializer):
