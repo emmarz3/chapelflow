@@ -30,7 +30,7 @@ const roles = [
 
 type InstitutionalRole = (typeof roles)[number][0];
 
-const MAX_ACTIVE_ATTENDANCE_USHERS = 7;
+const MAX_ACTIVE_ATTENDANCE_USHERS = 12;
 
 // Official office titles are distinct from permissions and Chapel group identities.
 // No incumbent names are stored in this catalog.
