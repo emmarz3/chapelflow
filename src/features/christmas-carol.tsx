@@ -1361,6 +1361,17 @@ export function CarolProgrammePage() {
               </div>
               {approveProgramme.isError && <p className="carol-form-error" role="alert">{(approveProgramme.error as Error).message}</p>}
               {saveProgramme.isError && <p className="carol-form-error" role="alert">{(saveProgramme.error as Error).message}</p>}
+              <form className="carol-admin-form carol-livestream-form" onSubmit={(event) => {
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
+                saveProgramme.mutate({ livestream_url: String(data.get("livestream_url") || "").trim() });
+              }}>
+                <h3>Official Carol livestream</h3>
+                <p>Optional. Add only the official authorised YouTube or Vimeo stream. No empty or broken player is shown when a link is not configured.</p>
+                <label className="carol-field">Livestream link<input name="livestream_url" type="url" defaultValue={programme.livestream_url || ""} placeholder="https://youtube.com/watch?v=…"/></label>
+                <button type="submit" className="carol-button carol-button--secondary" disabled={saveProgramme.isPending}>{saveProgramme.isPending ? "Saving…" : "Save livestream link"}</button>
+              </form>
+              {saveProgramme.isError && <p className="carol-form-error" role="alert">{(saveProgramme.error as Error).message}</p>}
               <div className="carol-admin-columns">
                 <form className="carol-admin-form" onSubmit={onCreateSection}>
                   <h3>Add programme section</h3>
