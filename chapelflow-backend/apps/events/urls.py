@@ -5,7 +5,7 @@ from .views import EventRegistrationViewSet, EventTypeViewSet, EventViewSet, Loc
 from .carol_views import (
     CarolAnnouncementViewSet, CarolProgrammeItemViewSet, CarolProgrammeViewSet,
     CarolSectionViewSet, ChristmasModeSettingsView, ChristmasOutreachViewSet,
-    ChristmasPrayerSubmissionViewSet, ChristmasResourceViewSet,
+    ChristmasPrayerSubmissionViewSet, ChristmasPrayerReportViewSet, ChristmasResourceViewSet,
 )
 
 router = DefaultRouter()
@@ -19,6 +19,7 @@ router.register("carol-items", CarolProgrammeItemViewSet, basename="carol-item")
 router.register("carol-announcements", CarolAnnouncementViewSet, basename="carol-announcement")
 router.register("christmas-resources", ChristmasResourceViewSet, basename="christmas-resource")
 router.register("christmas-prayers", ChristmasPrayerSubmissionViewSet, basename="christmas-prayer")
+router.register("christmas-prayer-reports", ChristmasPrayerReportViewSet, basename="christmas-prayer-report")
 router.register("christmas-outreach", ChristmasOutreachViewSet, basename="christmas-outreach")
 
 urlpatterns = [
