@@ -500,6 +500,26 @@ describe("Django API integration", () => {
     expect(fetch.mock.calls[0]?.[0]).toBe("/api/v1/attendance/checkpoint/token/");
   });
 
+  it("requests the selected Carol attendance session for an usher checkpoint", async () => {
+    const fetch = vi.fn().mockResolvedValue(response({ data: {
+      token: "carol-live-token",
+      expires_at: "2026-12-17T10:00:20Z",
+      rotation_seconds: 20,
+      code: "204817",
+      checkpoint_id: "carol-checkpoint",
+      checkpoint_name: "Carol usher checkpoint",
+      successful_scans: 0,
+      offline_grant: "carol-offline-grant",
+      session: { id: "carol-session", label: "University Carol", state: "OPEN", attendance_requirement: "OPTIONAL" },
+    } }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(attendanceService.usherCheckpoint("carol-session")).resolves.toMatchObject({
+      data: { session: { id: "carol-session", attendance_requirement: "OPTIONAL" } },
+    });
+    expect(fetch.mock.calls[0]?.[0]).toBe("/api/v1/attendance/checkpoint/token/?session_id=carol-session");
+  });
+
   it("submits a normalized six-digit code through the attendance service", async () => {
     const fetch = vi.fn().mockResolvedValue(response({
       data: { result: "recorded", record: { id: "attendance-record" } },
