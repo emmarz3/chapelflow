@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import {
   ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight,
-  Clock3, Copy, Download, ExternalLink, Gift, Heart, MapPin, Megaphone,
+  Clock3, Copy, Download, ExternalLink, Eye, Gift, Heart, MapPin, Megaphone,
   Pause, Play, Radio, Search, Share2, Snowflake, Sparkles, WifiOff, X,
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -1303,7 +1303,7 @@ export function CarolProgrammePage() {
           {!adminProgramme && canCreate && (
             <form className="carol-admin-form" onSubmit={onCreateProgramme}>
               <h3>Connect the University Carol event</h3>
-              <p>Select the public Chapel event. The server will set its future attendance expectation to OPTIONAL, without rewriting closed or attended history.</p>
+              <p>Select the confirmed public Chapel event. The server will set its future attendance expectation to OPTIONAL, without rewriting closed or attended history. Only the organisers' supplied order of service and approved hymn content should be added here.</p>
               <label className="carol-field">Public event<select name="event" required defaultValue=""><option value="" disabled>Select the Carol event</option>{(eventsQuery.data || []).map((item) => <option key={item.id} value={item.id}>{item.title} · {item.date || "Date set in event"}</option>)}</select></label>
               <label className="carol-field">Programme subtitle<input name="subtitle" defaultValue="Digital Order of Service"/></label>
               <label className="carol-field">Carol theme<input name="theme" defaultValue="A Season of Joy and Worship"/></label>
@@ -1321,6 +1321,7 @@ export function CarolProgrammePage() {
                   {programme.is_approved && programme.approved_at && <small>Approved {new Date(programme.approved_at).toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}</small>}
                 </div>
                 <div className="carol-admin-toolbar__actions">
+                  <button type="button" className="carol-button carol-button--secondary" onClick={() => { setActiveTab("programme"); document.getElementById("carol-programme")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}><Eye/> Preview draft</button>
                   {!programme.is_approved && <button type="button" className="carol-button carol-button--secondary" onClick={() => approveProgramme.mutate()} disabled={approveProgramme.isPending || programme.is_published}><Check/> {approveProgramme.isPending ? "Approving…" : "Approve reviewed programme"}</button>}
                   {programme.is_approved && <button type="button" className="carol-button carol-button--primary" onClick={() => saveProgramme.mutate({ is_published: !programme.is_published })} disabled={saveProgramme.isPending}>{programme.is_published ? "Unpublish" : "Publish programme"}</button>}
                 </div>
