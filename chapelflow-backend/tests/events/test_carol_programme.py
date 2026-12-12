@@ -115,6 +115,19 @@ class TestCarolProgramme:
         assert public.status_code == 200
         assert public.data["data"]["sections"][0]["items"][0]["title"] == "O Come All Ye Faithful"
 
+        # Any content edit invalidates the approval and withdraws the public version.
+        edited_hymn = api_client.patch(
+            f"/api/v1/carol-items/{hymn.id}/",
+            {"lyrics": "Updated approved lyrics"},
+            format="json",
+        )
+        assert edited_hymn.status_code == 200
+        programme.refresh_from_db()
+        assert not programme.is_approved
+        assert not programme.is_published
+        withdrawn = api_client.get("/api/v1/carol-programmes/public/chrisland-university-carol-2026/")
+        assert withdrawn.status_code == 404
+
         session_response = api_client.post(
             f"/api/v1/carol-programmes/{programme.id}/attendance-session/",
             {},
@@ -246,3 +259,22 @@ class TestCarolProgramme:
         assert len(approved.data["data"]) == 1
         assert approved.data["data"][0]["body"] == "Thank God for His faithfulness this year."
         assert "created_by" not in approved.data["data"][0]
+
+        report_response = api_client.post(
+            f"/api/v1/christmas-prayers/{public_record.id}/report/",
+            {"reason": "Inappropriate content", "details": "Please review the public wording."},
+            format="json",
+        )
+        assert report_response.status_code == 201
+        report_id = report_response.data["data"]["id"]
+        open_reports = api_client.get("/api/v1/christmas-prayer-reports/?status=OPEN")
+        assert open_reports.status_code == 200
+        assert len(open_reports.data["data"]) == 1
+        assert open_reports.data["data"][0]["prayer_body"] == "Thank God for His faithfulness this year."
+        reviewed = api_client.patch(
+            f"/api/v1/christmas-prayer-reports/{report_id}/",
+            {"status": "DISMISSED", "review_note": "Reviewed; no action required."},
+            format="json",
+        )
+        assert reviewed.status_code == 200
+
