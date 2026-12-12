@@ -180,3 +180,73 @@
     animation: none !important;
   }
 }
+
+/* Small brass bells and restrained snow trim complete the garland details. */
+.cf-christmas-bell {
+  position: absolute;
+  top: max(118px, calc(env(safe-area-inset-top) + 112px));
+  width: 17px;
+  height: 15px;
+  border: 1px solid rgba(137, 99, 42, .55);
+  border-radius: 4px 4px 9px 9px;
+  background: linear-gradient(115deg, #fff0b9 0%, #d6b36b 48%, #987037 100%);
+  box-shadow: 0 2px 7px rgba(56, 40, 21, .16), 0 0 8px rgba(222, 193, 121, .28);
+  transform-origin: top center;
+  animation: cf-christmas-swing 3.8s ease-in-out infinite alternate;
+}
+.cf-christmas-bell::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: -5px;
+  width: 5px;
+  height: 5px;
+  border: 1px solid #b28c4b;
+  border-radius: 50%;
+  background: #e6cb86;
+}
+.cf-christmas-bell::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  bottom: -4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #a27b39;
+}
+.cf-christmas-bell--left { left: 25%; }
+.cf-christmas-bell--right { right: 27%; animation-delay: -1.5s; }
+.cf-christmas-snow-edge {
+  position: absolute;
+  bottom: 0;
+  width: clamp(90px, 18vw, 230px);
+  height: 16px;
+  opacity: .48;
+  background:
+    radial-gradient(ellipse at 20% 100%, rgba(255,255,255,.94) 0 42%, transparent 44%),
+    radial-gradient(ellipse at 48% 100%, rgba(255,255,255,.88) 0 50%, transparent 52%),
+    radial-gradient(ellipse at 78% 100%, rgba(255,255,255,.82) 0 42%, transparent 44%);
+  filter: drop-shadow(0 -2px 4px rgba(255,255,255,.2));
+}
+.cf-christmas-snow-edge--left { left: 0; }
+.cf-christmas-snow-edge--right { right: 0; transform: scaleX(-1); }
+@media (max-width: 720px) {
+  .cf-christmas-bell {
+    top: max(96px, calc(env(safe-area-inset-top) + 90px));
+    width: 13px;
+    height: 12px;
+  }
+  .cf-christmas-bell::before { left: 4px; }
+  .cf-christmas-bell::after { left: 4px; }
+  .cf-christmas-bell--left { left: 22%; }
+  .cf-christmas-bell--right { right: 22%; }
+  .cf-christmas-snow-edge { height: 10px; opacity: .34; }
+}
+@media (max-width: 380px) {
+  .cf-christmas-bell--left { left: 18%; }
+  .cf-christmas-bell--right { right: 18%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cf-christmas-bell { animation: none !important; }
+}

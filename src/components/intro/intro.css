@@ -262,9 +262,10 @@ body.cf-intro-active {
 @keyframes cf-intro-santa-flight {
   0% { transform: translate3d(-125%, 12px, 0) scale(.82); opacity: 0; }
   9% { opacity: 1; }
-  48% { transform: translate3d(44vw, -9px, 0) scale(1); opacity: 1; }
-  88% { opacity: 1; }
-  100% { transform: translate3d(calc(100vw + 125%), 7px, 0) scale(.91); opacity: 0; }
+  35% { transform: translate3d(12vw, -8px, 0) scale(.94); opacity: 1; }
+  68% { transform: translate3d(58vw, 4px, 0) scale(1); opacity: 1; }
+  88% { transform: translate3d(94vw, -5px, 0) scale(.94); opacity: 1; }
+  100% { transform: translate3d(calc(100vw + 125%), 7px, 0) scale(.88); opacity: 0; }
 }
 @keyframes cf-intro-deer-bob {
   from { transform: translateY(-1px) rotate(-1deg); }
@@ -316,3 +317,8 @@ body.cf-intro-active {
   }
   .cf-intro__sleigh-wrap { display: none !important; }
 }
+
+.cf-intro__deer--middle .cf-intro__deer-bob { animation-delay: -210ms; }
+.cf-intro__deer--lead .cf-intro__deer-bob { animation-delay: -390ms; }
+.cf-intro__deer--middle .cf-intro__reindeer-legs { animation-delay: -120ms; }
+.cf-intro__deer--lead .cf-intro__reindeer-legs { animation-delay: -230ms; }

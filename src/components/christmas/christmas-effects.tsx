@@ -142,6 +142,10 @@ function HomeDecorations() {
       <span className="cf-christmas-ornament cf-christmas-ornament--one" />
       <span className="cf-christmas-ornament cf-christmas-ornament--two" />
       <span className="cf-christmas-ornament cf-christmas-ornament--three" />
+      <span className="cf-christmas-bell cf-christmas-bell--left" />
+      <span className="cf-christmas-bell cf-christmas-bell--right" />
+      <span className="cf-christmas-snow-edge cf-christmas-snow-edge--left" />
+      <span className="cf-christmas-snow-edge cf-christmas-snow-edge--right" />
       <span className="cf-christmas-star cf-christmas-star--one">✦</span>
       <span className="cf-christmas-star cf-christmas-star--two">✧</span>
       <span className="cf-christmas-star cf-christmas-star--three">✦</span>

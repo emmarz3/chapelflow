@@ -3,11 +3,12 @@ type ReindeerProps = {
   y: number;
   scale: number;
   rudolph?: boolean;
+  position: "rear" | "middle" | "lead";
 };
 
-function Reindeer({ x, y, scale, rudolph = false }: ReindeerProps) {
+function Reindeer({ x, y, scale, rudolph = false, position }: ReindeerProps) {
   return (
-    <g transform={"translate(" + x + " " + y + ") scale(" + scale + ")"}>
+    <g className={"cf-intro__deer cf-intro__deer--" + position} transform={"translate(" + x + " " + y + ") scale(" + scale + ")"}>
       <g className="cf-intro__deer-bob">
         <path d="M76 19 72 4 81 14 85 0 90 15 101 6 96 22" fill="none" stroke="#725032" strokeWidth="4" strokeLinecap="round" />
         <path d="M78 22 66 12 72 28M92 20 104 9 99 27" fill="none" stroke="#725032" strokeWidth="3.5" strokeLinecap="round" />
@@ -56,9 +57,9 @@ export function SantaSleigh() {
         </g>
         <path d="M267 129c40 9 64 19 94 15l20-4" fill="none" stroke="#b78d4c" strokeWidth="2.4" strokeDasharray="5 5" />
         <path d="M276 138c38 7 66 18 94 14l19-4" fill="none" stroke="#b78d4c" strokeWidth="2" strokeDasharray="4 5" />
-        <Reindeer x={355} y={63} scale={0.94} />
-        <Reindeer x={468} y={46} scale={0.88} />
-        <Reindeer x={574} y={31} scale={0.82} rudolph />
+        <Reindeer x={355} y={63} scale={0.94} position="rear" />
+        <Reindeer x={468} y={46} scale={0.88} position="middle" />
+        <Reindeer x={574} y={31} scale={0.82} rudolph position="lead" />
         <g className="cf-intro__sleigh-body">
           <path d="M47 157c-26-2-30 13-18 26 17 18 64 23 132 22 61-1 112-11 138-29" fill="none" stroke="url(#cf-sleigh-gold)" strokeWidth="8" strokeLinecap="round" />
           <path d="M63 128c58 20 151 27 214 10 12 7 18 19 18 29-75 29-182 23-234-8-11-7-13-19 2-31z" fill="url(#cf-sleigh-red)" stroke="#772b3a" strokeWidth="2" />
