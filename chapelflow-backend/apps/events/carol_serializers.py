@@ -16,7 +16,11 @@ class CarolProgrammeItemSerializer(serializers.ModelSerializer):
         lyrics = attrs.get("lyrics", getattr(current, "lyrics", "")) or ""
         chorus = attrs.get("chorus", getattr(current, "chorus", "")) or ""
         audio_url = attrs.get("audio_url", getattr(current, "audio_url", "")) or ""
-        is_published = attrs.get("is_published", getattr(current, "is_published", False))
+        is_published = attrs.get(
+            "is_published",
+            current.is_published if current is not None
+            else CarolProgrammeItem._meta.get_field("is_published").get_default(),
+        )
         rights_confirmed = attrs.get(
             "publication_rights_confirmed",
             getattr(current, "publication_rights_confirmed", False),
