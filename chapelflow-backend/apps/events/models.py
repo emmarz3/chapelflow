@@ -220,6 +220,10 @@ class CarolProgrammeItem(models.Model):
     chorus = models.TextField(blank=True)
     content = models.TextField(blank=True)
     audio_url = models.URLField(max_length=1000, blank=True)
+    publication_rights_confirmed = models.BooleanField(
+        default=False,
+        help_text="Confirms lyrics and audio are public-domain, original, or appropriately licensed for ChapelFlow publication.",
+    )
     duration_seconds = models.PositiveIntegerField(null=True, blank=True)
     sort_order = models.PositiveIntegerField(default=0)
     is_published = models.BooleanField(default=True)
@@ -327,6 +331,10 @@ class ChristmasResource(models.Model):
     body = models.TextField(blank=True)
     scripture_reference = models.CharField(max_length=180, blank=True)
     media_url = models.URLField(max_length=1000, blank=True)
+    media_permission_confirmed = models.BooleanField(
+        default=False,
+        help_text="Confirms media publication rights and required consent for identifiable people.",
+    )
     published_on = models.DateField(null=True, blank=True)
     sort_order = models.PositiveIntegerField(default=0)
     is_published = models.BooleanField(default=False, db_index=True)
