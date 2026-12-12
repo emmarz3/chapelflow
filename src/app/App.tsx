@@ -42,6 +42,7 @@ const UpperRoomPage = lazy(() => import("../features/upper-room").then((m) => ({
 const CommunitySafetyPage = lazy(() => import("../features/moderation").then((m) => ({ default: m.CommunitySafetyPage })));
 const NotificationSettingsPage = lazy(() => import("../features/notification-settings").then((m) => ({ default: m.NotificationSettingsPage })));
 const GalleryPage = lazy(() => import("../features/gallery-page").then((m) => ({ default: m.GalleryPage })));
+const CarolProgrammePage = lazy(() => import("../features/christmas-carol").then((m) => ({ default: m.CarolProgrammePage })));
 
 const AdvertisePage = lazy(() => import("../features/advertising").then((m) => ({ default: m.AdvertisePage })));
 const AdvertisingAdminPage = lazy(() => import("../features/advertising").then((m) => ({ default: m.AdvertisingAdminPage })));
@@ -112,6 +113,7 @@ export function App() {
             <Routes>
             <Route element={<PublicLayout />}>
               <Route path="/" element={<HomePage />} />
+              <Route path="/christmas/carol" element={<CarolProgrammePage />} />
               <Route
                 path="/about"
                 element={<AboutPage />}
