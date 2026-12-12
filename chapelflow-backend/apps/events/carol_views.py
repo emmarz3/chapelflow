@@ -3,12 +3,11 @@ from datetime import timedelta
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 
-from apps.attendance.models import AttendanceRecord, AttendanceSession, AttendanceSessionState
+from apps.attendance.models import AttendanceSession, AttendanceSessionState
 from common.constants.attendance import AttendanceRequirement
 from common.constants.roles import PermissionCodes, Roles
 from common.permissions.rbac import HasRolePermission, user_has_completed_required_mfa
@@ -17,8 +16,8 @@ from common.utils.responses import error_response, success_response
 from common.viewsets import StandardModelViewSet
 
 from .models import (
-    CarolAnnouncement, CarolLiveState, CarolProgramme, CarolProgrammeItem,
-    CarolSection, ChristmasModeSettings, Event,
+    CarolAnnouncement, CarolLiveState, CarolProgramme,
+    CarolSection, ChristmasModeSettings,
 )
 from .carol_serializers import (
     CarolAnnouncementSerializer, CarolLiveStateSerializer,
