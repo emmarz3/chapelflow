@@ -52,6 +52,8 @@ type CarolProgramme = {
   theme?: string;
   livestream_url?: string;
   is_published?: boolean;
+  is_approved?: boolean;
+  approved_at?: string | null;
   event?: string;
   event_title?: string;
   event_id?: string;
@@ -499,24 +501,45 @@ export function CarolProgrammePage() {
       await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
     },
   });
+  const approveProgramme = useMutation({
+    mutationFn: () => api.post(`/carol-programmes/${programme!.id}/approve/`, {}),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["carol-programmes-admin"] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
+    },
+  });
 
   const createSection = useMutation({
     mutationFn: (payload: Record<string, unknown>) => api.post("/carol-sections/", payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programmes-admin"] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
+    },
   });
   const updateSection = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: Record<string, unknown> }) =>
       api.patch(`/carol-sections/${id}/`, payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programmes-admin"] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
+    },
   });
   const deleteSection = useMutation({
     mutationFn: (id: string) => api.delete(`/carol-sections/${id}/`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programmes-admin"] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
+    },
   });
   const createItem = useMutation({
     mutationFn: (payload: Record<string, unknown>) => api.post("/carol-items/", payload),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programmes-admin"] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programmes-admin"] });
       await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
     },
   });
@@ -525,6 +548,7 @@ export function CarolProgrammePage() {
       api.patch(`/carol-items/${id}/`, payload),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programmes-admin"] });
       await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
     },
   });
@@ -532,6 +556,7 @@ export function CarolProgrammePage() {
     mutationFn: (id: string) => api.delete(`/carol-items/${id}/`),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programmes-admin"] });
       await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
     },
   });
@@ -1241,9 +1266,18 @@ export function CarolProgrammePage() {
           {programme && (
             <>
               <div className="carol-admin-toolbar">
-                <div><strong>{programme.title}</strong><small>{programme.is_published ? "Published to public visitors" : "Draft · not visible to visitors"}</small></div>
-                <button type="button" className="carol-button carol-button--primary" onClick={() => saveProgramme.mutate({ is_published: !programme.is_published })} disabled={saveProgramme.isPending}>{programme.is_published ? "Unpublish" : "Publish programme"}</button>
+                <div>
+                  <strong>{programme.title}</strong>
+                  <small>{programme.is_published ? "Published to public visitors" : programme.is_approved ? "Approved · ready to publish" : "Draft · approval required"}</small>
+                  {programme.is_approved && programme.approved_at && <small>Approved {new Date(programme.approved_at).toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}</small>}
+                </div>
+                <div className="carol-admin-toolbar__actions">
+                  {!programme.is_approved && <button type="button" className="carol-button carol-button--secondary" onClick={() => approveProgramme.mutate()} disabled={approveProgramme.isPending || programme.is_published}><Check/> {approveProgramme.isPending ? "Approving…" : "Approve reviewed programme"}</button>}
+                  {programme.is_approved && <button type="button" className="carol-button carol-button--primary" onClick={() => saveProgramme.mutate({ is_published: !programme.is_published })} disabled={saveProgramme.isPending}>{programme.is_published ? "Unpublish" : "Publish programme"}</button>}
+                </div>
               </div>
+              {approveProgramme.isError && <p className="carol-form-error" role="alert">{(approveProgramme.error as Error).message}</p>}
+              {saveProgramme.isError && <p className="carol-form-error" role="alert">{(saveProgramme.error as Error).message}</p>}
               <div className="carol-admin-columns">
                 <form className="carol-admin-form" onSubmit={onCreateSection}>
                   <h3>Add programme section</h3>
@@ -1355,6 +1389,8 @@ export function CarolProgrammePage() {
                     ["decorations_enabled", "Christmas decorations"],
                     ["homepage_banner_enabled", "Homepage Christmas banner"],
                     ["carol_hub_enabled", "Carol Hub"],
+                    ["countdown_enabled", "Event countdown"],
+                    ["event_visibility_enabled", "Public Carol visibility"],
                   ] as const).map(([key, label]) => <label key={key} className="carol-toggle"><span>{label}</span><input type="checkbox" checked={Boolean(settings[key])} onChange={(event) => updateSeasonSettings.mutate({ [key]: event.target.checked })}/></label>)}
                 </div>
               )}
