@@ -139,9 +139,10 @@ class CarolProgrammeWriteSerializer(serializers.ModelSerializer):
         model = CarolProgramme
         fields = [
             "id", "event", "slug", "title", "subtitle", "introduction",
-            "theme", "livestream_url", "is_published", "event_branch_id", "event_schedules",
+            "theme", "livestream_url", "is_published", "is_approved", "approved_at",
+            "event_branch_id", "event_schedules",
         ]
-        read_only_fields = ["id", "event_branch_id", "event_schedules"]
+        read_only_fields = ["id", "is_approved", "approved_at", "event_branch_id", "event_schedules"]
 
     def get_event_schedules(self, programme):
         return [
