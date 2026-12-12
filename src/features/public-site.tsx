@@ -112,6 +112,7 @@ export function PublicLayout() {
           <Menu />
         </button>
       </header>
+      {location.pathname === "/" && <ChristmasEffects variant="home" />}
       {open && (
         <div className="mobile-menu" id="public-mobile-menu" role="dialog" aria-modal="true" aria-label="Site navigation">
           <button
@@ -361,7 +362,6 @@ function DemoHomePage() {
     .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
   return (
     <div className="cuc-home">
-      <ChristmasEffects variant="home" />
       <section className="cuc-home__hero">
         <div className="cuc-home__hero-copy">
           <p className="cuc-home__eyebrow">Chrisland University Chapel</p>
