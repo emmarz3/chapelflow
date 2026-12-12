@@ -338,7 +338,8 @@ export async function djangoRequest(
   request: DjangoTransport,
 ): Promise<unknown> {
   const url = new URL(path, "http://chapelflow.local");
-  const route = url.pathname.replace(/\\/+$/, "") || "/";
+  let route = url.pathname;
+  while (route.length > 1 && route.endsWith("/")) route = route.slice(0, -1);
   // These product-specific Django resources use the canonical REST API
   // directly; they are not legacy resources that need shape translation.
   if (["/carol-programmes", "/carol-sections", "/carol-items", "/carol-announcements", "/christmas-resources", "/christmas-prayers", "/christmas-outreach"].some((prefix) => route === prefix || route.startsWith(prefix + "/")) || route === "/christmas/settings")
