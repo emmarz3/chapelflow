@@ -1,4 +1,4 @@
-/* ChapelFlow seasonal effects: CSS-only motion, responsive density, no interaction blocking. */
+/* ChapelFlow seasonal effects: visible vector snowfall with no interaction blocking. */
 .cf-christmas-snowfall,
 .cf-christmas-home-decor,
 .cf-christmas-dashboard-accents {
@@ -9,28 +9,34 @@
   contain: layout paint;
 }
 .cf-christmas-snowfall {
-  z-index: 6;
-  color: rgba(255, 255, 255, 0.92);
+  z-index: 24;
+  color: rgba(255, 255, 255, 0.96);
 }
 .cf-christmas-snowflake {
   position: absolute;
-  top: -10vh;
   display: block;
-  line-height: 1;
-  -webkit-text-stroke: 0.35px rgba(86, 55, 120, 0.72);
-  text-shadow:
-    0 1px 5px rgba(45, 22, 65, 0.52),
-    0 0 9px rgba(211, 190, 232, 0.62);
+  color: #fff;
+  filter: drop-shadow(0 1px 2px rgba(28, 20, 40, 0.78)) drop-shadow(0 0 5px rgba(255, 255, 255, 0.62));
   animation: cf-christmas-fall linear infinite;
   will-change: transform;
 }
+.cf-christmas-snowflake__shape {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .cf-christmas-snowfall--home .cf-christmas-snowflake {
   color: #fff;
-  opacity: .76 !important;
+  opacity: .86 !important;
 }
 .cf-christmas-snowfall--dashboard .cf-christmas-snowflake {
-  color: rgba(194, 178, 211, 0.52);
-  text-shadow: none;
+  color: rgba(255, 255, 255, 0.92);
 }
 @keyframes cf-christmas-fall {
   0% { transform: translate3d(0, -10vh, 0) rotate(0deg); }
@@ -153,9 +159,9 @@
 .cf-christmas-dashboard-accents span:nth-child(3) { bottom: 18%; right: 12%; animation-delay: -2.5s; }
 
 @media (max-width: 720px) {
-  .cf-christmas-snowfall--home .cf-christmas-snowflake:nth-child(n + 15) { display: none; }
-  .cf-christmas-snowfall--dashboard .cf-christmas-snowflake:nth-child(n + 9) { display: none; }
-  .cf-christmas-snowflake { opacity: .5 !important; }
+  .cf-christmas-snowfall--home .cf-christmas-snowflake:nth-child(n + 21) { display: none; }
+  .cf-christmas-snowfall--dashboard .cf-christmas-snowflake:nth-child(n + 10) { display: none; }
+  .cf-christmas-snowflake { opacity: .82 !important; }
   .cf-christmas-garland { top: max(58px, env(safe-area-inset-top)); height: 44px; }
   .cf-christmas-ornament { height: 38px; }
   .cf-christmas-ornament::after { width: 14px; height: 14px; left: -7px; bottom: -12px; }
@@ -178,7 +184,14 @@
   .cf-christmas-decor__wreath { width: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cf-christmas-snowflake { display: none !important; animation: none !important; }
+  /* Keep snow visible but still: accessibility settings must not remove the seasonal visual. */
+  .cf-christmas-snowfall .cf-christmas-snowflake {
+    top: var(--cf-snow-static-top) !important;
+    opacity: .86 !important;
+    transform: none !important;
+    animation: none !important;
+    will-change: auto;
+  }
   .cf-christmas-light,
   .cf-christmas-ornament,
   .cf-christmas-star,

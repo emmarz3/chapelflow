@@ -23,17 +23,25 @@ type FlakeConfig = {
   opacity: number;
 };
 
-const FLAKES: FlakeConfig[] = Array.from({ length: 30 }, (_, index) => ({
-  left: (index * 37 + 11) % 100,
-  delay: (index * 17) % 31,
-  duration: 12 + (index % 7) * 2.1,
-  size: 6 + (index % 5) * 2,
-  drift: -24 + ((index * 13) % 49),
-  opacity: 0.28 + (index % 5) * 0.085,
+const FLAKES: FlakeConfig[] = Array.from({ length: 40 }, (_, index) => ({
+  left: (index * 43 + 7) % 100,
+  delay: (index * 7) % 17,
+  duration: 13 + (index % 6) * 1.8,
+  size: 11 + (index % 4) * 3,
+  drift: -35 + ((index * 17) % 71),
+  opacity: 0.66 + (index % 4) * 0.08,
 }));
 
+function SnowflakeShape() {
+  return (
+    <svg className="cf-christmas-snowflake__shape" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 1.5v21M3 6.75l18 10.5M3 17.25l18-10.5M12 1.5 9.7 4.6M12 1.5l2.3 3.1M12 22.5l-2.3-3.1M12 22.5l2.3-3.1M3 6.75l3.7.2M3 6.75l1.2 3M21 17.25l-3.7-.2M21 17.25l-1.2-3M3 17.25l3.7-.2M3 17.25l1.2-3M21 6.75l-3.7.2M21 6.75l-1.2 3" />
+    </svg>
+  );
+}
+
 function Snowfall({ variant }: { variant: "home" | "dashboard" }) {
-  const flakes = variant === "home" ? FLAKES : FLAKES.slice(0, 12);
+  const flakes = variant === "home" ? FLAKES : FLAKES.slice(0, 14);
   return (
     <div className={"cf-christmas-snowfall cf-christmas-snowfall--" + variant} aria-hidden="true">
       {flakes.map((flake, index) => (
@@ -43,15 +51,18 @@ function Snowfall({ variant }: { variant: "home" | "dashboard" }) {
           style={
             {
               left: flake.left + "%",
+              top: "-12vh",
+              width: flake.size + "px",
+              height: flake.size + "px",
               animationDelay: "-" + flake.delay + "s",
               animationDuration: flake.duration + "s",
-              fontSize: flake.size + "px",
               opacity: flake.opacity,
               "--cf-snow-drift": flake.drift + "px",
+              "--cf-snow-static-top": ((index * 19 + 8) % 92) + "vh",
             } as CSSProperties
           }
         >
-          {index % 5 === 0 ? "✧" : "❄"}
+          <SnowflakeShape />
         </span>
       ))}
     </div>
