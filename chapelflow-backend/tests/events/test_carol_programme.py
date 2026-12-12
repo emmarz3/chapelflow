@@ -308,6 +308,15 @@ class TestCarolProgramme:
         _seed_minimum_programme_content(api_client, programme.id)
         _approve_and_publish(api_client, programme.id)
 
+        unconfirmed_media = api_client.post("/api/v1/christmas-resources/", {
+            "programme": str(programme.id),
+            "resource_type": "VIDEO",
+            "title": "Unconfirmed event recording",
+            "external_url": "https://media.example.test/carol.mp4",
+            "is_published": True,
+        }, format="json")
+        assert unconfirmed_media.status_code == 400
+
         resource_response = api_client.post("/api/v1/christmas-resources/", {
             "programme": str(programme.id),
             "resource_type": "DEVOTIONAL",
