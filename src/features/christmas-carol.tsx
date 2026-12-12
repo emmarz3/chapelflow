@@ -1,0 +1,740 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import QRCode from "qrcode";
+import {
+  ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight,
+  Clock3, Copy, Download, ExternalLink, Gift, Heart, MapPin, Megaphone, Music2,
+  Pause, Play, Radio, Search, Share2, Snowflake, Sparkles, WifiOff, X,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import { api } from "../lib/api";
+import { eventService } from "../services/chapelflow";
+import { hasPermission, useAuth } from "./auth-context";
+import "./christmas-carol.css";
+
+const CAROL_SLUG = "chrisland-university-carol-2026";
+const CAROL_PATH = "/christmas/carol";
+const FALLBACK_EVENT_DATE = "2026-12-17T00:00:00+01:00";
+const CACHE_KEY = `chapelflow:carol-programme:${CAROL_SLUG}`;
+const FAVOURITES_KEY = "chapelflow:carol-favourites";
+
+type CarolItem = {
+  id: string;
+  item_type: string;
+  title: string;
+  item_number?: string;
+  performer?: string;
+  scripture_reference?: string;
+  lyrics?: string;
+  chorus?: string;
+  content?: string;
+  audio_url?: string;
+  duration_seconds?: number | null;
+  sort_order?: number;
+  is_published?: boolean;
+};
+type CarolSection = {
+  id: string;
+  title: string;
+  description?: string;
+  sort_order?: number;
+  is_published?: boolean;
+  items?: CarolItem[];
+};
+type CarolProgramme = {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle?: string;
+  introduction?: string;
+  theme?: string;
+  livestream_url?: string;
+  is_published?: boolean;
+  event?: string;
+  event_title?: string;
+  event_start_time?: string;
+  event_end_time?: string;
+  venue?: string;
+  sections?: CarolSection[];
+  announcements?: { id: string; title: string; body: string; priority: string; published_at?: string }[];
+  live_state?: {
+    is_live: boolean;
+    current_item: string | null;
+    organiser_message: string;
+    started_at?: string | null;
+    ended_at?: string | null;
+  };
+};
+type ChristmasSettings = {
+  enabled: boolean;
+  active?: boolean;
+  snow_enabled: boolean;
+  decorations_enabled: boolean;
+  homepage_banner_enabled: boolean;
+  carol_hub_enabled: boolean;
+  start_date?: string | null;
+  end_date?: string | null;
+};
+type EventOption = {
+  id: string;
+  title: string;
+  date?: string;
+  time?: string;
+  venue?: string;
+  visibility?: string;
+  attendance_requirement?: "REQUIRED" | "OPTIONAL";
+};
+
+function extractList<T>(response: unknown): T[] {
+  if (!response || typeof response !== "object") return [];
+  const data = (response as { data?: unknown }).data;
+  if (Array.isArray(data)) return data as T[];
+  if (data && typeof data === "object" && Array.isArray((data as { results?: unknown }).results)) {
+    return (data as { results: T[] }).results;
+  }
+  if (Array.isArray((response as { results?: unknown }).results)) {
+    return (response as { results: T[] }).results;
+  }
+  return [];
+}
+
+function readCachedProgramme(): CarolProgramme | undefined {
+  try {
+    const value = localStorage.getItem(CACHE_KEY);
+    return value ? (JSON.parse(value) as CarolProgramme) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readFavourites(): string[] {
+  try {
+    const value = localStorage.getItem(FAVOURITES_KEY);
+    return value ? (JSON.parse(value) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function formatEventDate(value?: string) {
+  const date = value ? new Date(value) : new Date(FALLBACK_EVENT_DATE);
+  if (Number.isNaN(date.getTime())) return "Thursday, 17 December 2026";
+  return new Intl.DateTimeFormat("en-NG", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric",
+    timeZone: "Africa/Lagos",
+  }).format(date);
+}
+
+function countdownLabel(value?: string) {
+  const target = new Date(value || FALLBACK_EVENT_DATE).getTime();
+  const remaining = target - Date.now();
+  if (remaining <= 0) return "The Carol is here";
+  const days = Math.floor(remaining / 86_400_000);
+  const hours = Math.floor((remaining % 86_400_000) / 3_600_000);
+  const minutes = Math.floor((remaining % 3_600_000) / 60_000);
+  return days > 0 ? `${days}d ${hours}h to go` : `${hours}h ${minutes}m to go`;
+}
+
+function safeEmbedUrl(value?: string) {
+  if (!value) return "";
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (host === "youtu.be") {
+      const id = url.pathname.replace(/^\//, "");
+      return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : "";
+    }
+    if (host === "youtube.com" || host === "www.youtube.com" || host === "m.youtube.com") {
+      const id = url.searchParams.get("v") || url.pathname.match(/\/embed\/([^/]+)/)?.[1];
+      return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : "";
+    }
+    if (host === "vimeo.com" || host === "www.vimeo.com") {
+      const id = url.pathname.split("/").filter(Boolean)[0];
+      return id && /^\d+$/.test(id) ? `https://player.vimeo.com/video/${id}` : "";
+    }
+    if (host === "player.vimeo.com" && url.pathname.startsWith("/video/")) return url.toString();
+    return "";
+  } catch {
+    return "";
+  }
+}
+
+function escapeXml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;",
+  })[character] || character);
+}
+
+export function CarolDashboardCard() {
+  const settings = useQuery({
+    queryKey: ["christmas-mode-settings"],
+    queryFn: () => api.get<{ data: ChristmasSettings }>("/christmas/settings/"),
+    staleTime: 60_000,
+  });
+  if (settings.data?.data?.active === false || settings.data?.data?.carol_hub_enabled === false) return null;
+  return (
+    <section className="carol-dashboard-card" aria-label="Chrisland University Carol">
+      <div className="carol-dashboard-card__ornament" aria-hidden="true"><Snowflake /><Sparkles /></div>
+      <div className="carol-dashboard-card__copy">
+        <span className="carol-eyebrow">ChapelFlow Christmas Edition</span>
+        <h2>Chrisland University Carol</h2>
+        <p>Your digital Carol programme, hymns, live updates and event information — all in one place.</p>
+        <div className="carol-dashboard-card__meta">
+          <span><CalendarDays /> Thursday, 17 December 2026</span>
+          <span><Clock3 /> {countdownLabel()}</span>
+        </div>
+        <Link to={CAROL_PATH} className="carol-button carol-button--light">
+          Open Carol programme <ArrowRight />
+        </Link>
+      </div>
+      <div className="carol-dashboard-card__snow" aria-hidden="true">✦　❄　✧</div>
+    </section>
+  );
+}
+
+export function CarolProgrammePage() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const canManage = Boolean(user && (user.role === "super_admin" || hasPermission(user, "events:update")));
+  const canCreate = Boolean(user && (user.role === "super_admin" || hasPermission(user, "events:create")));
+  const [activeTab, setActiveTab] = useState<"programme" | "live" | "share" | "memories">("programme");
+  const [search, setSearch] = useState("");
+  const [fontSize, setFontSize] = useState(18);
+  const [followAlong, setFollowAlong] = useState(false);
+  const [activeItemId, setActiveItemId] = useState("");
+  const [favourites, setFavourites] = useState<string[]>(readFavourites);
+  const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
+  const [qrImage, setQrImage] = useState("");
+  const [copyState, setCopyState] = useState(false);
+  const [greeting, setGreeting] = useState("Wishing you a Christmas filled with the joy and peace of Christ.");
+  const [greetingStyle, setGreetingStyle] = useState("purple");
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+
+  useEffect(() => {
+    QRCode.toDataURL(`${window.location.origin}${CAROL_PATH}`, {
+      width: 420, margin: 2, errorCorrectionLevel: "H",
+      color: { dark: "#28183D", light: "#FFFFFF" },
+    }).then(setQrImage).catch(() => setQrImage(""));
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem(FAVOURITES_KEY, JSON.stringify(favourites)); } catch { /* Storage is optional. */ }
+  }, [favourites]);
+
+  const settingsQuery = useQuery({
+    queryKey: ["christmas-mode-settings"],
+    queryFn: () => api.get<{ data: ChristmasSettings }>("/christmas/settings/"),
+    staleTime: 60_000,
+  });
+
+  const programmeQuery = useQuery({
+    queryKey: ["carol-programme-public", CAROL_SLUG],
+    queryFn: async () => {
+      try {
+        const response = await api.get<{ data: CarolProgramme }>(`/carol-programmes/public/${CAROL_SLUG}/`);
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify(response.data)); } catch { /* Offline cache is best effort. */ }
+        return response.data;
+      } catch (error) {
+        const cached = readCachedProgramme();
+        if (cached) return cached;
+        throw error;
+      }
+    },
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+    retry: 1,
+  });
+
+  const adminProgrammesQuery = useQuery({
+    queryKey: ["carol-programmes-admin"],
+    queryFn: async () => extractList<CarolProgramme>(await api.get("/carol-programmes/?page=1&page_size=100")),
+    enabled: canManage,
+  });
+  const adminProgramme = adminProgrammesQuery.data?.find((item) => item.slug === CAROL_SLUG) || null;
+  const programme = programmeQuery.data || adminProgramme;
+  const isDraftOnly = Boolean(adminProgramme && !programmeQuery.data);
+
+  const eventsQuery = useQuery({
+    queryKey: ["carol-event-options"],
+    queryFn: async () => (await eventService.list({ page: 1, pageSize: 100, visibility: "public" })).data as EventOption[],
+    enabled: canCreate && !adminProgramme,
+  });
+
+  const sectionsQuery = useQuery({
+    queryKey: ["carol-sections-admin", programme?.id],
+    queryFn: async () => extractList<CarolSection>(
+      await api.get(`/carol-sections/?programme=${encodeURIComponent(programme!.id)}&page=1&page_size=100`),
+    ),
+    enabled: canManage && Boolean(programme?.id),
+  });
+  const announcementsQuery = useQuery({
+    queryKey: ["carol-announcements-admin", programme?.id],
+    queryFn: async () => extractList<CarolProgramme["announcements"] extends (infer T)[] | undefined ? T : never>(
+      await api.get(`/carol-announcements/?programme=${encodeURIComponent(programme!.id)}&page=1&page_size=100`),
+    ),
+    enabled: canManage && Boolean(programme?.id),
+  });
+
+  const createProgramme = useMutation({
+    mutationFn: (payload: { event: string; slug: string; title: string; subtitle: string; theme: string }) =>
+      api.post<{ data: CarolProgramme }>("/carol-programmes/", {
+        ...payload,
+        introduction: "Welcome to the Chrisland University Carol. Follow the official order of service and hymns here.",
+        is_published: false,
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["carol-programmes-admin"] }),
+        queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] }),
+      ]);
+    },
+  });
+
+  const saveProgramme = useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      api.patch(`/carol-programmes/${programme!.id}/`, payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["carol-programmes-admin"] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
+    },
+  });
+
+  const createSection = useMutation({
+    mutationFn: (payload: Record<string, unknown>) => api.post("/carol-sections/", payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] }),
+  });
+  const updateSection = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Record<string, unknown> }) =>
+      api.patch(`/carol-sections/${id}/`, payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] }),
+  });
+  const deleteSection = useMutation({
+    mutationFn: (id: string) => api.delete(`/carol-sections/${id}/`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] }),
+  });
+  const createItem = useMutation({
+    mutationFn: (payload: Record<string, unknown>) => api.post("/carol-items/", payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
+    },
+  });
+  const updateItem = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Record<string, unknown> }) =>
+      api.patch(`/carol-items/${id}/`, payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
+    },
+  });
+  const deleteItem = useMutation({
+    mutationFn: (id: string) => api.delete(`/carol-items/${id}/`),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
+    },
+  });
+  const createAnnouncement = useMutation({
+    mutationFn: (payload: Record<string, unknown>) => api.post("/carol-announcements/", payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["carol-announcements-admin", programme?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
+    },
+  });
+  const updateAnnouncement = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Record<string, unknown> }) =>
+      api.patch(`/carol-announcements/${id}/`, payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["carol-announcements-admin", programme?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
+    },
+  });
+  const updateLiveState = useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      api.patch(`/carol-programmes/${programme!.id}/live/`, payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] }),
+  });
+  const updateSeasonSettings = useMutation({
+    mutationFn: (payload: Partial<ChristmasSettings>) => api.patch("/christmas/settings/", payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["christmas-mode-settings"] }),
+  });
+
+  const sections = useMemo(
+    () => (canManage ? sectionsQuery.data : programme?.sections) || [],
+    [canManage, sectionsQuery.data, programme?.sections],
+  );
+  const allItems = useMemo(() => sections.flatMap((section) => section.items || []), [sections]);
+  const filteredSections = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return sections;
+    return sections.map((section) => ({
+      ...section,
+      items: (section.items || []).filter((item) =>
+        [item.title, item.item_number, item.performer, item.scripture_reference, item.lyrics, item.content]
+          .filter(Boolean).join(" ").toLowerCase().includes(term),
+      ),
+    })).filter((section) => section.title.toLowerCase().includes(term) || (section.items || []).length > 0);
+  }, [search, sections]);
+
+  useEffect(() => {
+    if (!activeItemId && allItems.length) setActiveItemId(allItems[0].id);
+  }, [activeItemId, allItems]);
+
+  const activeItem = allItems.find((item) => item.id === activeItemId) || allItems[0];
+  const eventDate = programme?.event_start_time || FALLBACK_EVENT_DATE;
+  const publicAnnouncements = programme?.announcements || [];
+  const liveState = programme?.live_state;
+  const settings = settingsQuery.data?.data;
+  const eventUrl = typeof window !== "undefined" ? `${window.location.origin}${CAROL_PATH}` : CAROL_PATH;
+
+  function toggleFavourite(id: string) {
+    setFavourites((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  }
+
+  async function shareProgramme() {
+    const shareData = { title: "Chrisland University Carol", text: "Open the official ChapelFlow digital Carol programme and hymns.", url: eventUrl };
+    try {
+      if (navigator.share) await navigator.share(shareData);
+      else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(eventUrl);
+        setCopyState(true);
+        window.setTimeout(() => setCopyState(false), 1800);
+      }
+    } catch {
+      // The visitor may dismiss the native share sheet; this is not an error.
+    }
+  }
+
+  async function downloadGreetingCard() {
+    const background = greetingStyle === "green" ? "#173C31" : greetingStyle === "gold" ? "#332844" : "#28183D";
+    const accent = greetingStyle === "green" ? "#D8C08A" : "#E7CC91";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1500" viewBox="0 0 1200 1500"><rect width="1200" height="1500" fill="${background}"/><path d="M70 70H1130V1430H70Z" fill="none" stroke="${accent}" stroke-width="4"/><circle cx="1050" cy="160" r="7" fill="${accent}"/><circle cx="150" cy="1320" r="10" fill="${accent}"/><text x="600" y="260" text-anchor="middle" fill="${accent}" font-family="Arial,sans-serif" font-size="28" letter-spacing="9">CHRISLAND UNIVERSITY CHAPEL</text><text x="600" y="560" text-anchor="middle" fill="#FFFFFF" font-family="Arial,sans-serif" font-size="100" font-weight="700">Merry Christmas</text><text x="600" y="690" text-anchor="middle" fill="${accent}" font-family="Arial,sans-serif" font-size="34">A season of joy, peace and worship</text><foreignObject x="140" y="790" width="920" height="300"><div xmlns="http://www.w3.org/1999/xhtml" style="font:32px/1.5 Arial,sans-serif;color:#fff;text-align:center;white-space:pre-wrap">${escapeXml(greeting)}</div></foreignObject><text x="600" y="1300" text-anchor="middle" fill="${accent}" font-family="Arial,sans-serif" font-size="34" letter-spacing="5">CHAPELFLOW</text><text x="600" y="1360" text-anchor="middle" fill="#FFFFFF" font-family="Arial,sans-serif" font-size="23">One Chapel. One Community.</text></svg>`;
+    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "chapelflow-christmas-greeting.svg";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function onCreateProgramme(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const eventId = String(data.get("event") || "");
+    if (!eventId) return;
+    createProgramme.mutate({
+      event: eventId,
+      slug: CAROL_SLUG,
+      title: "Chrisland University Carol",
+      subtitle: String(data.get("subtitle") || "Digital Order of Service"),
+      theme: String(data.get("theme") || "A Season of Joy and Worship"),
+    });
+  }
+
+  function onCreateSection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!programme) return;
+    const data = new FormData(event.currentTarget);
+    createSection.mutate({
+      programme: programme.id,
+      title: String(data.get("title") || "").trim(),
+      description: String(data.get("description") || "").trim(),
+      sort_order: Number(data.get("sort_order") || sections.length + 1),
+      is_published: false,
+    });
+    event.currentTarget.reset();
+  }
+
+  function onCreateItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const sectionId = String(data.get("section") || "");
+    if (!sectionId) return;
+    createItem.mutate({
+      section: sectionId,
+      item_type: String(data.get("item_type") || "HYMN"),
+      title: String(data.get("title") || "").trim(),
+      item_number: String(data.get("item_number") || "").trim(),
+      performer: String(data.get("performer") || "").trim(),
+      scripture_reference: String(data.get("scripture_reference") || "").trim(),
+      lyrics: String(data.get("lyrics") || "").trim(),
+      chorus: String(data.get("chorus") || "").trim(),
+      content: String(data.get("content") || "").trim(),
+      audio_url: String(data.get("audio_url") || "").trim(),
+      sort_order: Number(data.get("sort_order") || 1),
+      is_published: false,
+    });
+    event.currentTarget.reset();
+  }
+
+  function onCreateAnnouncement(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!programme) return;
+    const data = new FormData(event.currentTarget);
+    createAnnouncement.mutate({
+      programme: programme.id,
+      title: String(data.get("title") || "").trim(),
+      body: String(data.get("body") || "").trim(),
+      priority: String(data.get("priority") || "NORMAL"),
+      is_published: false,
+    });
+    event.currentTarget.reset();
+  }
+
+  const embedUrl = safeEmbedUrl(programme?.livestream_url);
+
+  return (
+    <main className="carol-page">
+      <section className="carol-hero">
+        <div className="carol-hero__snow" aria-hidden="true"><span>✦</span><span>❄</span><span>✧</span><span>❄</span></div>
+        <div className="carol-hero__topline"><span><Sparkles /> ChapelFlow Christmas Edition</span><span>Chrisland University Chapel</span></div>
+        <div className="carol-hero__main">
+          <div>
+            <p className="carol-eyebrow">A celebration of faith, hope and joy</p>
+            <h1>{programme?.title || "Chrisland University Carol"}</h1>
+            <p className="carol-hero__subtitle">{programme?.subtitle || "Your digital Carol programme and hymnbook"}</p>
+            <p className="carol-hero__intro">{programme?.introduction || "Follow the official order of service, read the hymns and stay up to date throughout the University Carol."}</p>
+            <div className="carol-hero__facts">
+              <span><CalendarDays /> {formatEventDate(programme?.event_start_time)}</span>
+              <span><Clock3 /> {countdownLabel(eventDate)}</span>
+              <span><MapPin /> {programme?.venue || "Venue to be announced"}</span>
+            </div>
+            <div className="carol-hero__actions">
+              <button type="button" className="carol-button carol-button--gold" onClick={() => { setActiveTab("programme"); document.getElementById("carol-programme")?.scrollIntoView({ behavior: "smooth" }); }}>
+                <BookOpen /> Open digital programme
+              </button>
+              <button type="button" className="carol-button carol-button--outline" onClick={shareProgramme}><Share2 /> Share programme</button>
+            </div>
+          </div>
+          <div className="carol-hero__emblem" aria-hidden="true">
+            <div className="carol-hero__emblem-inner"><Sparkles /><span>CUC</span><small>Christmas<br/>Carol 2026</small><Snowflake /></div>
+          </div>
+        </div>
+        {!online && <p className="carol-offline-banner"><WifiOff /> Offline mode — showing the last saved published programme.</p>}
+        {liveState?.is_live && <div className="carol-live-banner"><span className="carol-live-dot" /> LIVE CAROL <span>{liveState.organiser_message || "Follow the programme as it unfolds."}</span></div>}
+      </section>
+
+      {settings?.homepage_banner_enabled !== false && (
+        <section className="carol-notice-strip">
+          <Sparkles /><p><strong>One Chapel. One Community.</strong> Follow the hymns and official order of service right here on ChapelFlow.</p>
+        </section>
+      )}
+
+      <nav className="carol-tabs" aria-label="Carol sections">
+        <button type="button" className={activeTab === "programme" ? "is-active" : ""} onClick={() => setActiveTab("programme")}><BookOpen /> Programme</button>
+        <button type="button" className={activeTab === "live" ? "is-active" : ""} onClick={() => setActiveTab("live")}><Radio /> Live Carol</button>
+        <button type="button" className={activeTab === "share" ? "is-active" : ""} onClick={() => setActiveTab("share")}><Share2 /> Share & greetings</button>
+        <button type="button" className={activeTab === "memories" ? "is-active" : ""} onClick={() => setActiveTab("memories")}><Gift /> Carol memories</button>
+      </nav>
+
+      {activeTab === "programme" && (
+        <section id="carol-programme" className="carol-content">
+          {programmeQuery.isPending && !programme && <div className="carol-state"><span className="carol-spinner" /> Loading the official Carol programme…</div>}
+          {!programme && !programmeQuery.isPending && (
+            <div className="carol-empty panel">
+              <BookOpen />
+              <h2>The digital Carol programme is being prepared</h2>
+              <p>The organising team will publish the approved order of service, hymns and lyrics here. Please check back for the official programme.</p>
+              <div className="carol-empty__actions"><button className="carol-button carol-button--primary" type="button" onClick={() => programmeQuery.refetch()}>Refresh programme</button><Link to="/events" className="carol-text-link">View other chapel events <ExternalLink /></Link></div>
+            </div>
+          )}
+          {programme && (
+            <>
+              {isDraftOnly && <div className="carol-draft-notice"><strong>Draft programme:</strong> only authorised event organisers can see this version. Publish it after the official content has been reviewed.</div>}
+              <div className="carol-programme-heading">
+                <div><p className="carol-eyebrow">Official digital order of service</p><h2>Programme & hymns</h2><p>Search the complete programme or choose a section to follow along.</p></div>
+                <div className="carol-programme-tools">
+                  <label className="carol-search"><Search /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search hymns, readings…" aria-label="Search hymns and programme"/></label>
+                  <button className="carol-button carol-button--secondary" type="button" onClick={() => setFollowAlong((value) => !value)}>{followAlong ? <X /> : <BookOpen />}{followAlong ? "Exit follow along" : "Follow along"}</button>
+                </div>
+              </div>
+              {!sections.length && <div className="carol-state carol-state--empty">The official programme has not been added yet. The organising team can add the sections and hymns below.</div>}
+              {followAlong && activeItem && (
+                <div className="carol-follow-card">
+                  <div className="carol-follow-card__top"><span>FOLLOW ALONG</span><span>{activeItem.item_type}</span></div>
+                  <h2>{activeItem.title}</h2>
+                  {activeItem.performer && <p className="carol-muted">{activeItem.performer}</p>}
+                  {activeItem.scripture_reference && <p className="carol-reference">{activeItem.scripture_reference}</p>}
+                  <div className="carol-follow-card__lyrics" style={{ fontSize: `${fontSize}px` }}>
+                    {activeItem.lyrics && <p>{activeItem.lyrics}</p>}
+                    {activeItem.chorus && <p className="carol-chorus"><strong>Chorus</strong>{"\n"}{activeItem.chorus}</p>}
+                    {activeItem.content && <p>{activeItem.content}</p>}
+                    {!activeItem.lyrics && !activeItem.content && <p>Follow the live programme and the organiser's direction for this item.</p>}
+                  </div>
+                  <div className="carol-reading-controls"><button onClick={() => setFontSize((size) => Math.max(16, size - 1))} type="button">A−</button><span>{fontSize}px</span><button onClick={() => setFontSize((size) => Math.min(28, size + 1))} type="button">A+</button></div>
+                  <div className="carol-follow-card__actions">
+                    <button type="button" className="carol-button carol-button--secondary" onClick={() => { const index = allItems.findIndex((item) => item.id === activeItem.id); setActiveItemId(allItems[Math.max(0, index - 1)]?.id || activeItem.id); }}><ChevronLeft /> Previous</button>
+                    <button type="button" className="carol-button carol-button--primary" onClick={() => { const index = allItems.findIndex((item) => item.id === activeItem.id); setActiveItemId(allItems[Math.min(allItems.length - 1, index + 1)]?.id || activeItem.id); }}>Next <ChevronRight /></button>
+                  </div>
+                </div>
+              )}
+              <div className="carol-section-list">
+                {filteredSections.map((section, sectionIndex) => (
+                  <article className="carol-section" key={section.id}>
+                    <header className="carol-section__header">
+                      <span className="carol-section__number">{String(sectionIndex + 1).padStart(2, "0")}</span>
+                      <div><h3>{section.title}</h3>{section.description && <p>{section.description}</p>}</div>
+                      <ChevronDown aria-hidden="true"/>
+                    </header>
+                    <div className="carol-section__items">
+                      {(section.items || []).map((item, itemIndex) => (
+                        <article className={`carol-hymn-card ${activeItem?.id === item.id ? "is-selected" : ""}`} key={item.id}>
+                          <button type="button" className="carol-hymn-card__main" onClick={() => { setActiveItemId(item.id); setFollowAlong(true); }}>
+                            <span className="carol-hymn-card__number">{item.item_number || `${sectionIndex + 1}.${itemIndex + 1}`}</span>
+                            <span className="carol-hymn-card__copy"><strong>{item.title}</strong><small>{item.item_type.replaceAll("_", " ").toLowerCase()}{item.performer ? ` · ${item.performer}` : ""}{item.scripture_reference ? ` · ${item.scripture_reference}` : ""}</small></span>
+                            <ArrowRight />
+                          </button>
+                          <button type="button" className={`carol-favourite ${favourites.includes(item.id) ? "is-active" : ""}`} aria-label={favourites.includes(item.id) ? "Remove from favourites" : "Add to favourites"} onClick={() => toggleFavourite(item.id)}><Heart fill={favourites.includes(item.id) ? "currentColor" : "none"}/></button>
+                        </article>
+                      ))}
+                      {!(section.items || []).length && <p className="carol-muted carol-section__empty">No published items in this section yet.</p>}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {activeTab === "live" && (
+        <section className="carol-content carol-live-content">
+          <div className="carol-live-heading"><div><p className="carol-eyebrow">Event day experience</p><h2>Live Carol Mode</h2><p>Follow the programme as the organisers move through each presentation.</p></div><span className={liveState?.is_live ? "carol-status carol-status--live" : "carol-status"}>{liveState?.is_live ? "LIVE NOW" : "NOT LIVE YET"}</span></div>
+          {liveState?.is_live ? (
+            <div className="carol-live-card"><span className="carol-live-dot"/><h3>{allItems.find((item) => item.id === liveState.current_item)?.title || "The Carol is in progress"}</h3><p>{liveState.organiser_message || "Follow the current programme section below."}</p>{activeItem?.audio_url && <audio controls preload="none" src={activeItem.audio_url}>Your browser does not support audio playback.</audio>}<button type="button" className="carol-button carol-button--primary" onClick={() => { setActiveTab("programme"); setFollowAlong(true); if (liveState.current_item) setActiveItemId(liveState.current_item); }}>Open current item <ArrowRight /></button></div>
+          ) : <div className="carol-empty"><Radio/><h3>Live Carol will appear here</h3><p>The event team will activate Live Carol Mode when the programme begins. Until then, you can read and save the published hymns.</p><button type="button" className="carol-button carol-button--secondary" onClick={() => programmeQuery.refetch()}>Check for updates</button></div>}
+          <div className="carol-announcements"><div className="carol-subheading"><Megaphone/><h3>Official announcements</h3></div>{publicAnnouncements.length ? publicAnnouncements.map((announcement) => <article key={announcement.id} className="carol-announcement"><span>{announcement.priority === "IMPORTANT" ? "IMPORTANT" : "CHAPEL UPDATE"}</span><h4>{announcement.title}</h4><p>{announcement.body}</p></article>) : <p className="carol-muted">No event announcements have been published yet.</p>}</div>
+        </section>
+      )}
+
+      {activeTab === "share" && (
+        <section className="carol-content carol-share-grid">
+          <article className="carol-share-card"><div><p className="carol-eyebrow">Public access</p><h2>Share the digital programme</h2><p>Guests can scan this code or open the link. They do not need to sign in just to read the hymns.</p><button type="button" className="carol-button carol-button--primary" onClick={shareProgramme}><Share2/> Share link</button><button type="button" className="carol-text-link" onClick={() => { navigator.clipboard?.writeText(eventUrl).then(() => { setCopyState(true); window.setTimeout(() => setCopyState(false), 1800); }); }}><Copy /> {copyState ? "Copied" : "Copy programme link"}</button></div><div className="carol-qr-card">{qrImage ? <img src={qrImage} alt="QR code linking to the public Carol programme"/> : <div className="carol-qr-placeholder">Generating QR code…</div>}<strong>SCAN TO OPEN</strong><small>Official digital Carol programme</small>{qrImage && <a href={qrImage} download="chapelflow-carol-programme-qr.png" className="carol-text-link"><Download/> Download QR code</a>}</div></article>
+          <article className="carol-greeting-card"><p className="carol-eyebrow">Christmas card studio</p><h2>Send a ChapelFlow greeting</h2><div className={`carol-greeting-preview carol-greeting-preview--${greetingStyle}`}><span>CHRISLAND UNIVERSITY CHAPEL</span><strong>Merry Christmas</strong><p>{greeting}</p><small>CHAPELFLOW · ONE CHAPEL. ONE COMMUNITY.</small></div><label className="carol-field">Greeting message<textarea maxLength={220} value={greeting} onChange={(event) => setGreeting(event.target.value)} rows={3}/></label><div className="carol-greeting-styles"><button type="button" className={greetingStyle === "purple" ? "is-active" : ""} onClick={() => setGreetingStyle("purple")}>Purple</button><button type="button" className={greetingStyle === "gold" ? "is-active" : ""} onClick={() => setGreetingStyle("gold")}>Gold</button><button type="button" className={greetingStyle === "green" ? "is-active" : ""} onClick={() => setGreetingStyle("green")}>Green</button></div><button type="button" className="carol-button carol-button--primary" onClick={downloadGreetingCard}><Download/> Download greeting card</button></article>
+        </section>
+      )}
+
+      {activeTab === "memories" && (
+        <section className="carol-content carol-memories">
+          <div><p className="carol-eyebrow">After the celebration</p><h2>Carol memories</h2><p>Approved photographs, choir moments and recordings can be published through the ChapelFlow Media Unit and Gallery.</p><Link to="/gallery" className="carol-button carol-button--primary">Open Chapel Gallery <ArrowRight/></Link></div>
+          <div className="carol-memory-placeholder"><Gift/><strong>Carol Memories</strong><span>Official event photographs and highlights will be added after the Carol.</span></div>
+          <div className="carol-memory-links"><Link to="/sermons">Christmas sermons and messages <ExternalLink/></Link><Link to="/events">Other chapel events <ExternalLink/></Link></div>
+        </section>
+      )}
+
+      {programme?.livestream_url && (
+        <section className="carol-livestream">
+          <div><p className="carol-eyebrow">Watch remotely</p><h2>Carol livestream</h2><p>Watch the official stream when it is made available by the organisers.</p></div>
+          {embedUrl ? <iframe src={embedUrl} title="Chrisland University Carol livestream" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen loading="lazy"/> : <p className="carol-muted">The livestream link has not been configured with a supported YouTube or Vimeo player.</p>}
+        </section>
+      )}
+
+      {canManage && (
+        <section className="carol-admin">
+          <div className="carol-admin__heading"><div><p className="carol-eyebrow">Authorised organisers</p><h2>Carol programme management</h2><p>Manage the single official programme used by every dashboard and the public page.</p></div><span className="carol-admin__lock">Restricted controls</span></div>
+          {!adminProgramme && canCreate && (
+            <form className="carol-admin-form" onSubmit={onCreateProgramme}>
+              <h3>Connect the University Carol event</h3>
+              <p>Select the public Chapel event. The server will set its future attendance expectation to OPTIONAL, without rewriting closed or attended history.</p>
+              <label className="carol-field">Public event<select name="event" required defaultValue=""><option value="" disabled>Select the Carol event</option>{(eventsQuery.data || []).map((item) => <option key={item.id} value={item.id}>{item.title} · {item.date || "Date set in event"}</option>)}</select></label>
+              <label className="carol-field">Programme subtitle<input name="subtitle" defaultValue="Digital Order of Service"/></label>
+              <label className="carol-field">Carol theme<input name="theme" defaultValue="A Season of Joy and Worship"/></label>
+              {eventsQuery.isError && <p className="carol-form-error">Public events could not be loaded. Check your event access and try again.</p>}
+              <button className="carol-button carol-button--primary" type="submit" disabled={createProgramme.isPending || !eventsQuery.data?.length}>{createProgramme.isPending ? "Connecting event…" : "Create Carol programme"}</button>
+              {createProgramme.isError && <p className="carol-form-error">{(createProgramme.error as Error).message}</p>}
+            </form>
+          )}
+          {programme && (
+            <>
+              <div className="carol-admin-toolbar">
+                <div><strong>{programme.title}</strong><small>{programme.is_published ? "Published to public visitors" : "Draft · not visible to visitors"}</small></div>
+                <button type="button" className="carol-button carol-button--primary" onClick={() => saveProgramme.mutate({ is_published: !programme.is_published })} disabled={saveProgramme.isPending}>{programme.is_published ? "Unpublish" : "Publish programme"}</button>
+              </div>
+              <div className="carol-admin-columns">
+                <form className="carol-admin-form" onSubmit={onCreateSection}>
+                  <h3>Add programme section</h3>
+                  <label className="carol-field">Section title<input name="title" required placeholder="e.g. Opening Session"/></label>
+                  <label className="carol-field">Description<input name="description" placeholder="Short description (optional)"/></label>
+                  <label className="carol-field">Display order<input name="sort_order" type="number" min="0" defaultValue={sections.length + 1}/></label>
+                  <button className="carol-button carol-button--secondary" type="submit" disabled={createSection.isPending}>Add section</button>
+                </form>
+                <form className="carol-admin-form" onSubmit={onCreateItem}>
+                  <h3>Add hymn or programme item</h3>
+                  <label className="carol-field">Section<select name="section" required defaultValue=""><option value="" disabled>Select section</option>{sections.map((section) => <option key={section.id} value={section.id}>{section.title}</option>)}</select></label>
+                  <label className="carol-field">Item type<select name="item_type"><option value="HYMN">Hymn / Carol</option><option value="SCRIPTURE">Scripture reading</option><option value="PRAYER">Prayer</option><option value="ADDRESS">Address</option><option value="PERFORMANCE">Musical performance</option><option value="PRESENTATION">Presentation</option><option value="OTHER">Other</option></select></label>
+                  <label className="carol-field">Title<input name="title" required placeholder="Hymn or programme title"/></label>
+                  <div className="carol-admin-form__pair"><label className="carol-field">Hymn number<input name="item_number" placeholder="e.g. 01"/></label><label className="carol-field">Display order<input name="sort_order" type="number" min="0" defaultValue="1"/></label></div>
+                  <label className="carol-field">Performer / reader<input name="performer" placeholder="Choir, reader or presenter"/></label>
+                  <label className="carol-field">Scripture reference<input name="scripture_reference" placeholder="e.g. Luke 2:1–14"/></label>
+                  <label className="carol-field">Lyrics / verses<textarea name="lyrics" rows={5} placeholder="Add approved hymn lyrics, with each verse on its own line."/></label>
+                  <label className="carol-field">Chorus<textarea name="chorus" rows={3} placeholder="Add the chorus, if applicable."/></label>
+                  <label className="carol-field">Reading / presentation details<textarea name="content" rows={3} placeholder="Scripture text, prayer, or presentation notes."/></label>
+                  <label className="carol-field">Approved audio URL<input name="audio_url" type="url" placeholder="https://… (optional)"/></label>
+                  <button className="carol-button carol-button--secondary" type="submit" disabled={createItem.isPending || !sections.length}>Add programme item</button>
+                  {!sections.length && <small>Create a programme section first.</small>}
+                </form>
+              </div>
+              <div className="carol-admin-list">
+                <h3>Published and draft content</h3>
+                {sectionsQuery.isPending ? <p>Loading sections…</p> : sections.map((section) => (
+                  <article className="carol-admin-section" key={section.id}>
+                    <div className="carol-admin-section__heading"><strong>{section.title}</strong><div><button type="button" onClick={() => updateSection.mutate({ id: section.id, payload: { is_published: !section.is_published } })}>{section.is_published ? "Unpublish section" : "Publish section"}</button><button type="button" onClick={() => deleteSection.mutate(section.id)} aria-label={`Delete ${section.title}`}>Delete</button></div></div>
+                    {(section.items || []).map((item) => (
+                      <div className="carol-admin-item" key={item.id}>
+                        <div><strong>{item.title}</strong><small>{item.item_type} · {item.is_published ? "Published" : "Draft"}</small></div>
+                        <div><button type="button" onClick={() => updateItem.mutate({ id: item.id, payload: { is_published: !item.is_published } })}>{item.is_published ? "Unpublish" : "Publish"}</button><button type="button" onClick={() => { const nextTitle = window.prompt("Update item title", item.title); if (nextTitle?.trim()) updateItem.mutate({ id: item.id, payload: { title: nextTitle.trim() } }); }}>Edit title</button><button type="button" onClick={() => deleteItem.mutate(item.id)}>Delete</button></div>
+                      </div>
+                    ))}
+                  </article>
+                ))}
+              </div>
+              <div className="carol-admin-columns">
+                <form className="carol-admin-form" onSubmit={onCreateAnnouncement}>
+                  <h3>Publish an event announcement</h3>
+                  <label className="carol-field">Announcement title<input name="title" required/></label>
+                  <label className="carol-field">Message<textarea name="body" rows={3} required/></label>
+                  <label className="carol-field">Priority<select name="priority"><option value="NORMAL">Normal</option><option value="IMPORTANT">Important</option></select></label>
+                  <button className="carol-button carol-button--secondary" type="submit" disabled={createAnnouncement.isPending}>Save announcement draft</button>
+                </form>
+                <div className="carol-admin-form">
+                  <h3>Live Carol controls</h3>
+                  <p>Only mark the programme live when the event has actually started.</p>
+                  <label className="carol-field">Current programme item<select value={liveState?.current_item || ""} onChange={(event) => updateLiveState.mutate({ current_item: event.target.value || null })}><option value="">No current item selected</option>{allItems.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
+                  <label className="carol-field">Live message<input id="carol-live-message" defaultValue={liveState?.organiser_message || ""} placeholder="A brief update for attendees"/></label>
+                  <div className="carol-admin-form__actions"><button type="button" className="carol-button carol-button--primary" onClick={() => { const message = (document.getElementById("carol-live-message") as HTMLInputElement | null)?.value || ""; updateLiveState.mutate({ is_live: true, organiser_message: message }); }}><Play/> Start / update live</button><button type="button" className="carol-button carol-button--secondary" onClick={() => updateLiveState.mutate({ is_live: false })}><Pause/> End live</button></div>
+                </div>
+              </div>
+              {announcementsQuery.data?.map((announcement) => <article className="carol-admin-announcement" key={announcement.id}><div><strong>{announcement.title}</strong><p>{announcement.body}</p><small>{announcement.is_published ? "Published" : "Draft"}</small></div><button type="button" onClick={() => updateAnnouncement.mutate({ id: announcement.id, payload: { is_published: !announcement.is_published } })}>{announcement.is_published ? "Unpublish" : "Publish"}</button></article>)}
+              {user?.role === "super_admin" && settings && (
+                <div className="carol-admin-settings">
+                  <h3>Christmas Mode controls</h3>
+                  <p>Seasonal settings are managed centrally and apply across ChapelFlow.</p>
+                  {([
+                    ["enabled", "Christmas Mode"],
+                    ["snow_enabled", "Snow animation"],
+                    ["decorations_enabled", "Christmas decorations"],
+                    ["homepage_banner_enabled", "Homepage Christmas banner"],
+                    ["carol_hub_enabled", "Carol Hub"],
+                  ] as const).map(([key, label]) => <label key={key} className="carol-toggle"><span>{label}</span><input type="checkbox" checked={Boolean(settings[key])} onChange={(event) => updateSeasonSettings.mutate({ [key]: event.target.checked })}/></label>)}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {settings?.enabled && settings?.snow_enabled && <div className="carol-page-snow" aria-hidden="true"><Snowflake/><Snowflake/><Snowflake/></div>}
+      {!online && <div className="carol-page-offline" role="status"><WifiOff/> Offline — your last saved Carol programme remains available.</div>}
+    </main>
+  );
+}
