@@ -12,6 +12,7 @@ import { useLocation } from "react-router-dom";
 import { useAuth } from "../../features/auth-context";
 import { API_BASE_URL } from "../../lib/api";
 import { INTRO_CONFIG, shouldPlayIntro } from "./intro.config";
+import { SantaSleigh } from "../christmas/santa-sleigh";
 
 function storageHas(kind: "sessionStorage" | "localStorage", key: string) {
   try {
@@ -235,6 +236,7 @@ export function ChapelFlowIntro() {
           ))}
         </div>
       </div>
+      {winterSettings.active && winterSettings.decorations_enabled && <SantaSleigh />}
       <div className="cf-intro__brand-scene" aria-hidden="true">
         <div className="cf-intro__edge" aria-hidden="true" />
         <div className="cf-intro__brand-lockup">

@@ -86,6 +86,7 @@ import { StudentDashboardPage } from "./student-portal";
 import { RoleDashboardPage } from "./role-dashboard";
 import { MemberAccountHomePage } from "./member-account-home";
 import { CarolDashboardCard } from "./christmas-carol";
+import { ChristmasEffects } from "../components/christmas/christmas-effects";
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -94,7 +95,7 @@ export function DashboardPage() {
     : ["chaplain", "student_chaplain", "assistant_student_chaplain", "hostel_coordinator", "unit_leader", "fellowship_leader", "attendance_usher"].includes(user?.role ?? "")
       ? <RoleDashboardPage />
       : !isDemoMode ? <LiveDashboardPage /> : <DemoDashboardPage />;
-  return <><CarolDashboardCard />{dashboard}</>;
+  return <><ChristmasEffects variant="dashboard" /><CarolDashboardCard />{dashboard}</>;
 }
 
 function DemoDashboardPage() {
