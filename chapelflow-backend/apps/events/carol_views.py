@@ -75,6 +75,7 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         "destroy": PermissionCodes.EVENTS_DELETE,
         "public": None,
         "live": PermissionCodes.EVENTS_UPDATE,
+        "attendance_session": PermissionCodes.ATTENDANCE_CREATE,
     }
 
     def get_permissions(self):
@@ -130,6 +131,66 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             return error_response("The Carol programme is not available yet.", status=404)
         return success_response(CarolProgrammePublicSerializer(programme).data)
 
+    @action(detail=True, methods=["post"], url_path="attendance-session")
+    def attendance_session(self, request, pk=None):
+        """Create or return the Carol's own voluntary attendance session.
+
+        The event schedule row is locked to prevent concurrent administrators
+        from creating duplicate sessions for the same Carol occurrence.
+        The normal ChapelFlow usher scanner continues to perform all scans.
+        """
+        from apps.attendance.serializers import AttendanceSessionSerializer
+        from apps.events.models import EventSchedule
+
+        programme = self.get_object()
+        if not _can_manage_programme(request.user, programme, PermissionCodes.ATTENDANCE_CREATE):
+            return error_response("You are not authorised to open Carol attendance.", status=403)
+        if not user_has_completed_required_mfa(request.user):
+            return error_response("Complete your required authenticator setup before opening attendance.", status=403)
+
+        now = timezone.now()
+        with transaction.atomic():
+            schedule = EventSchedule.objects.select_for_update().filter(
+                event_id=programme.event_id,
+                is_cancelled=False,
+                occurrence_start__gte=now - timezone.timedelta(days=1),
+            ).order_by("occurrence_start").first()
+            if schedule is None:
+                return error_response("No valid Carol event occurrence is available for check-in.", status=400)
+
+            session = AttendanceSession.objects.select_for_update().filter(
+                event_schedule=schedule,
+            ).order_by("-opened_at").first()
+
+            if session is None:
+                session = AttendanceSession.objects.create(
+                    branch_id=programme.event.branch_id,
+                    event_schedule=schedule,
+                    label=programme.title,
+                    attendance_requirement=AttendanceRequirement.OPTIONAL,
+                    window_opens_at=now,
+                    window_closes_at=schedule.occurrence_end,
+                    is_open=True,
+                    state=AttendanceSessionState.OPEN,
+                )
+            else:
+                if session.attendance_requirement == AttendanceRequirement.REQUIRED:
+                    if session.records.exists() or not session.is_open or session.state == AttendanceSessionState.CLOSED:
+                        return error_response(
+                            "A historical or compulsory attendance session already exists for this Carol occurrence. "
+                            "Do not reuse it; ask Chapel administration to create a new event occurrence.",
+                            status=409,
+                        )
+                    session.attendance_requirement = AttendanceRequirement.OPTIONAL
+                    session.save(update_fields=["attendance_requirement"])
+                if not session.is_open or session.state == AttendanceSessionState.CLOSED:
+                    return error_response("The existing Carol attendance session is closed and cannot be reopened.", status=409)
+
+        return success_response(
+            AttendanceSessionSerializer(session).data,
+            message="Carol voluntary attendance session is ready. Use the existing ChapelFlow usher QR scanner.",
+        )
+
     @action(detail=True, methods=["patch"], url_path="live")
     def live(self, request, pk=None):
         programme = self.get_object()
@@ -167,6 +228,17 @@ class CarolSectionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
 
     def get_base_queryset(self):
         return CarolSection.objects.select_related("programme", "programme__event")
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        user = self.request.user
+        context["include_unpublished"] = bool(
+            user and user.is_authenticated and (
+                user.get_role_code() == Roles.SUPER_ADMIN
+                or user.has_perm_code(PermissionCodes.EVENTS_UPDATE)
+            )
+        )
+        return context
 
     def perform_create(self, serializer):
         programme = serializer.validated_data["programme"]
@@ -225,12 +297,6 @@ class CarolAnnouncementViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
 
     def get_base_queryset(self):
         return CarolAnnouncement.objects.select_related("programme", "programme__event")
-
-    def get_queryset(self):
-        queryset = super().get_queryset()
-        if self.request.user.get_role_code() == Roles.SUPER_ADMIN:
-            return queryset
-        return queryset.filter(programme__event__branch_id=self.request.user.branch_id)
 
     def perform_create(self, serializer):
         programme = serializer.validated_data["programme"]
