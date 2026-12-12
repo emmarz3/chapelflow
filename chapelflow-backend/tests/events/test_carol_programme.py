@@ -35,6 +35,25 @@ def carol_admin(branch_a):
     return user
 
 
+def _seed_minimum_programme_content(api_client, programme_id):
+    section = api_client.post("/api/v1/carol-sections/", {
+        "programme": str(programme_id),
+        "title": "Opening session",
+        "sort_order": 1,
+        "is_published": True,
+    }, format="json")
+    assert section.status_code == 201, section.data
+    item = api_client.post("/api/v1/carol-items/", {
+        "section": section.data["id"],
+        "item_type": "OTHER",
+        "title": "Opening prayer",
+        "content": "Official opening prayer.",
+        "sort_order": 1,
+        "is_published": True,
+    }, format="json")
+    assert item.status_code == 201, item.data
+
+
 def _approve_and_publish(api_client, programme_id):
     approved = api_client.post(
         f"/api/v1/carol-programmes/{programme_id}/approve/",
@@ -152,6 +171,7 @@ class TestCarolProgramme:
         }, format="json")
         assert response.status_code == 201
         programme = CarolProgramme.objects.get(event=event)
+        _seed_minimum_programme_content(api_client, programme.id)
         _approve_and_publish(api_client, programme.id)
         api_client.post("/api/v1/carol-announcements/", {
             "programme": str(programme.id),
@@ -183,6 +203,7 @@ class TestCarolProgramme:
         }, format="json")
         assert created.status_code == 201
         programme = CarolProgramme.objects.get(event=event)
+        _seed_minimum_programme_content(api_client, programme.id)
         _approve_and_publish(api_client, programme.id)
 
         resource_response = api_client.post("/api/v1/christmas-resources/", {
