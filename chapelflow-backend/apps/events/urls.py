@@ -20,5 +20,3 @@ router.register("carol-announcements", CarolAnnouncementViewSet, basename="carol
 urlpatterns = [
     path("christmas/settings/", ChristmasModeSettingsView.as_view(), name="christmas-mode-settings"),
 ] + router.urls
-
-urlpatterns = router.urls
