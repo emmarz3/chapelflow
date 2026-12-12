@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import {
-  ArrowRight, BookOpen, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
+  ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight,
   Clock3, Copy, Download, ExternalLink, Gift, Heart, MapPin, Megaphone,
   Pause, Play, Radio, Search, Share2, Snowflake, Sparkles, WifiOff, X,
 } from "lucide-react";
@@ -538,7 +538,6 @@ export function CarolProgrammePage() {
     mutationFn: (payload: Record<string, unknown>) => api.post("/carol-items/", payload),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["carol-sections-admin", programme?.id] });
-      await queryClient.invalidateQueries({ queryKey: ["carol-programmes-admin"] });
       await queryClient.invalidateQueries({ queryKey: ["carol-programmes-admin"] });
       await queryClient.invalidateQueries({ queryKey: ["carol-programme-public", CAROL_SLUG] });
     },
