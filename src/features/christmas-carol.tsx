@@ -1010,7 +1010,7 @@ export function CarolProgrammePage() {
   }
 
   return (
-    <main className="carol-page">
+    <main className={"carol-page" + (settings?.active === false ? " carol-page--neutral" : "")}>
       <section className="carol-hero">
         {settings?.active !== false && settings?.snow_enabled !== false && <div className="carol-hero__snow" aria-hidden="true"><span>✦</span><span>❄</span><span>✧</span><span>❄</span></div>}
         <div className="carol-hero__topline"><span><Sparkles /> ChapelFlow Christmas Edition</span><span>Chrisland University Chapel</span></div>
