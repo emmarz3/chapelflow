@@ -443,6 +443,8 @@ export async function djangoRequest(
     return call("/auth/profile/", method === "PATCH" ? json("PATCH", body) : undefined);
   if (route === "/uploads" && method === "POST")
     return call("/uploads/upload/", init);
+  if (route === "/uploads" && method === "GET")
+    return call(`/uploads/${url.search}`);
   if (route === "/site/homepage" && method === "GET")
     return call("/site/homepage/");
   if (route === "/site/homepage/requests" && method === "POST")
