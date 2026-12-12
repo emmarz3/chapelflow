@@ -191,3 +191,15 @@
   background: #fff1f2;
   color: #9f2632;
 }
+
+.usher-qr-panel__session-label {
+  width: 100%;
+  margin: -4px 0 2px;
+  color: var(--text-soft, #6d6479);
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.45;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+[data-theme="dark"] .usher-qr-panel__session-label { color: #d3c7df; }

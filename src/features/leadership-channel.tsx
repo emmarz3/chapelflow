@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "./auth-context";
@@ -34,15 +34,15 @@ function useLoad<T>(path: string) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const reload = async () => {
+  const reload = useCallback(async () => {
     setLoading(true);
     try {
       const response = await api.get<{ data: T }>(path);
       setData(response.data); setError("");
     } catch (cause) { setError(message(cause)); }
     finally { setLoading(false); }
-  };
-  useEffect(() => { void reload(); }, [path]);
+  }, [path]);
+  useEffect(() => { void reload(); }, [reload]);
   return { data, error, loading, reload };
 }
 
@@ -99,11 +99,14 @@ export function LeadershipNoticesPage() {
   const [busy, setBusy] = useState(false);
   const notices = useLoad<Notice[]>(`/leadership-channel/notices/?view=${view}`);
   const groups = useLoad<Group[]>("/leadership-channel/oversight/");
-  const branches = [...new Map<string, string>((groups.data || []).map(group => [group.branch_id, group.branch_name] as const)).entries()];
+  const branches = useMemo(
+    () => [...new Map<string, string>((groups.data || []).map(group => [group.branch_id, group.branch_name] as const)).entries()],
+    [groups.data],
+  );
   const [branchId, setBranchId] = useState("");
   const [audience, setAudience] = useState("ALL");
   const [selected, setSelected] = useState<string[]>([]);
-  useEffect(() => { if (!branchId && branches.length) setBranchId(branches[0]![0]); }, [groups.data, branchId]);
+  useEffect(() => { if (!branchId && branches.length) setBranchId(branches[0]![0]); }, [branches, branchId]);
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;

@@ -338,7 +338,12 @@ export async function djangoRequest(
   request: DjangoTransport,
 ): Promise<unknown> {
   const url = new URL(path, "http://chapelflow.local");
-  const route = url.pathname.replace(/\/+$/, "") || "/";
+  let route = url.pathname;
+  while (route.length > 1 && route.endsWith("/")) route = route.slice(0, -1);
+  // These product-specific Django resources use the canonical REST API
+  // directly; they are not legacy resources that need shape translation.
+  if (["/carol-programmes", "/carol-sections", "/carol-items", "/carol-announcements", "/christmas-resources", "/christmas-prayers", "/christmas-prayer-reports", "/christmas-outreach"].some((prefix) => route === prefix || route.startsWith(prefix + "/")) || route === "/christmas/settings")
+    return request(route + "/" + url.search, init);
   if (route.startsWith("/ads/")) return request(route + url.search, init);
   if (route.startsWith("/leadership-channel/")) return request("/communications/" + (route.startsWith("/leadership-channel/oversight/") ? "community-oversight/" + route.slice("/leadership-channel/oversight/".length) : "leadership/notices/" + route.slice("/leadership-channel/notices/".length)) + url.search, init);
   const method = init.method ?? "GET";
@@ -438,6 +443,8 @@ export async function djangoRequest(
     return call("/auth/profile/", method === "PATCH" ? json("PATCH", body) : undefined);
   if (route === "/uploads" && method === "POST")
     return call("/uploads/upload/", init);
+  if (route === "/uploads" && method === "GET")
+    return call(`/uploads/${url.search}`);
   if (route === "/site/homepage" && method === "GET")
     return call("/site/homepage/");
   if (route === "/site/homepage/requests" && method === "POST")
@@ -723,7 +730,7 @@ export async function djangoRequest(
   if (route === "/attendance/history/me")
     return call("/attendance/history/me/");
   if (route === "/attendance/checkpoint/token")
-    return call("/attendance/checkpoint/token/");
+    return call(`/attendance/checkpoint/token/${url.search}`);
   if (route === "/attendance/student-scan" && method === "POST")
     return call(
       "/attendance/student-scan/",

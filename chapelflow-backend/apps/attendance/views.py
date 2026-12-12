@@ -594,13 +594,28 @@ class UsherCheckpointTokenView(APIView):
             return error_response("This attendance checkpoint is restricted to usher accounts.", status=403)
         if not user_has_completed_required_mfa(request.user):
             return error_response("Set up your authenticator before using the usher checkpoint.", status=403)
-        session = AttendanceSession.objects.filter(
-            branch_id=request.user.branch_id,
-            is_open=True,
-            state=AttendanceSessionState.OPEN,
-        ).order_by("-opened_at").first()
-        if not session:
-            return error_response("No attendance session is currently open.", status=404)
+        requested_session_id = request.query_params.get("session_id", "").strip()
+        if requested_session_id:
+            from uuid import UUID
+            try:
+                session_uuid = UUID(requested_session_id)
+            except (TypeError, ValueError, AttributeError):
+                return error_response("session_id must be a valid attendance session ID.", status=400)
+            session = AttendanceSession.objects.select_related("branch").filter(
+                pk=session_uuid,
+            ).first()
+            if session is None or not user_can_access_branch(request.user, session.branch_id):
+                return error_response("Attendance session not found.", status=404)
+            if not session.is_open or session.state != AttendanceSessionState.OPEN:
+                return error_response("The selected attendance session is not open.", status=409)
+        else:
+            session = AttendanceSession.objects.filter(
+                branch_id=request.user.branch_id,
+                is_open=True,
+                state=AttendanceSessionState.OPEN,
+            ).order_by("-opened_at").first()
+            if not session:
+                return error_response("No attendance session is currently open.", status=404)
         try:
             checkpoint, _ = AttendanceCheckpoint.objects.get_or_create(session=session, usher=request.user)
             token = issue_checkpoint_token(checkpoint)

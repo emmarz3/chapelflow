@@ -10,12 +10,12 @@ const authMock = vi.hoisted(() => ({ logout: vi.fn(), user: { id: "usher-1", nam
 vi.mock("qrcode", () => ({ default: { toDataURL: qrMock.toDataURL } }));
 vi.mock("../features/auth-context", () => ({ useAuth: () => authMock }));
 vi.mock("../features/usher-attendance", () => ({
-  UsherCheckpointQr: () => <div data-testid="live-attendance-qr">Existing live attendance QR</div>,
+  UsherCheckpointQr: ({ expectedSessionId }: { expectedSessionId?: string }) => <div data-testid="live-attendance-qr" data-session-id={expectedSessionId || ""}>Existing live attendance QR</div>,
 }));
 
-function renderUsherWorkspace() {
+function renderUsherWorkspace(initialEntry = "/usher/attendance") {
   return render(
-    <MemoryRouter initialEntries={["/usher/attendance"]}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/usher" element={<UsherPortalShell />}>
           <Route path="attendance" element={<div>Attendance scanner area</div>} />
@@ -49,6 +49,15 @@ describe("Attendance Usher QR side panel", () => {
     expect(screen.getByTestId("live-attendance-qr")).toBeInTheDocument();
     expect(screen.getByText("Attendance scanner area")).toBeInTheDocument();
     expect(screen.queryByText(/QR Centre/i)).not.toBeInTheDocument();
+  });
+
+  it("passes a selected Carol session to the existing attendance QR panel", async () => {
+    renderUsherWorkspace("/usher/attendance?session=carol-session-123");
+
+    fireEvent.click(screen.getByRole("button", { name: /open qr codes/i }));
+
+    const panel = await screen.findByRole("dialog", { name: "QR Codes" });
+    expect(panel.querySelector('[data-testid="live-attendance-qr"]')).toHaveAttribute("data-session-id", "carol-session-123");
   });
 
   it("closes with the panel close control and restores the page", async () => {

@@ -940,7 +940,7 @@ export const attendanceService = {
     api.get<{ data: AttendanceSessionSummary[] }>(
       `/attendance/sessions?branch=${encodeURIComponent(branchId)}`,
     ),
-  usherCheckpoint: () =>
+  usherCheckpoint: (sessionId?: string) =>
     api.get<{
       data: {
         checkpoint_id: string;
@@ -951,9 +951,9 @@ export const attendanceService = {
         expires_at: string;
         rotation_seconds: number;
         offline_grant: string;
-        session: { id: string; label: string; state: string; window_opens_at?: string | null; window_closes_at?: string | null };
+        session: { id: string; label: string; state: string; attendance_requirement?: "REQUIRED" | "OPTIONAL"; window_opens_at?: string | null; window_closes_at?: string | null };
       };
-    }>("/attendance/checkpoint/token"),
+    }>(`/attendance/checkpoint/token${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""}`),
   studentScan: (token: string) =>
     api.post<{
       data: { result: "recorded" | "duplicate"; record: AttendanceRecord };

@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.db import models
 
 from common.constants.attendance import AttendanceRequirement
@@ -145,3 +146,300 @@ class EventReminder(models.Model):
 
     class Meta:
         db_table = "events_reminder"
+
+
+
+class CarolProgramme(models.Model):
+    """One reusable, publishable digital programme attached to a real chapel event."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    event = models.OneToOneField(Event, on_delete=models.CASCADE, related_name="carol_programme")
+    slug = models.SlugField(max_length=120, unique=True)
+    title = models.CharField(max_length=255)
+    subtitle = models.CharField(max_length=255, blank=True)
+    introduction = models.TextField(blank=True)
+    theme = models.CharField(max_length=160, blank=True)
+    livestream_url = models.URLField(max_length=1000, blank=True)
+    is_published = models.BooleanField(default=False, db_index=True)
+    is_approved = models.BooleanField(default=False, db_index=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="approved_carol_programmes",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="created_carol_programmes",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "events_carol_programme"
+        ordering = ["event__start_time"]
+
+    def __str__(self):
+        return self.title
+
+
+class CarolSection(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    programme = models.ForeignKey(CarolProgramme, on_delete=models.CASCADE, related_name="sections")
+    title = models.CharField(max_length=180)
+    description = models.TextField(blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_published = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "events_carol_section"
+        ordering = ["sort_order", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class CarolProgrammeItem(models.Model):
+    class ItemType(models.TextChoices):
+        HYMN = "HYMN", "Hymn or carol"
+        SCRIPTURE = "SCRIPTURE", "Scripture reading"
+        PRAYER = "PRAYER", "Prayer"
+        ADDRESS = "ADDRESS", "Address"
+        PERFORMANCE = "PERFORMANCE", "Musical performance"
+        PRESENTATION = "PRESENTATION", "Presentation"
+        ANNOUNCEMENT = "ANNOUNCEMENT", "Announcement"
+        OTHER = "OTHER", "Other"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    section = models.ForeignKey(CarolSection, on_delete=models.CASCADE, related_name="items")
+    item_type = models.CharField(max_length=16, choices=ItemType.choices, default=ItemType.HYMN)
+    title = models.CharField(max_length=255)
+    item_number = models.CharField(max_length=30, blank=True)
+    performer = models.CharField(max_length=180, blank=True)
+    scripture_reference = models.CharField(max_length=180, blank=True)
+    lyrics = models.TextField(blank=True)
+    chorus = models.TextField(blank=True)
+    content = models.TextField(blank=True)
+    audio_url = models.URLField(max_length=1000, blank=True)
+    publication_rights_confirmed = models.BooleanField(
+        default=False,
+        help_text="Confirms lyrics and audio are public-domain, original, or appropriately licensed for ChapelFlow publication.",
+    )
+    duration_seconds = models.PositiveIntegerField(null=True, blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_published = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "events_carol_item"
+        ordering = ["sort_order", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class CarolAnnouncement(models.Model):
+    class Priority(models.TextChoices):
+        NORMAL = "NORMAL", "Normal"
+        IMPORTANT = "IMPORTANT", "Important"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    programme = models.ForeignKey(CarolProgramme, on_delete=models.CASCADE, related_name="announcements")
+    title = models.CharField(max_length=180)
+    body = models.TextField()
+    priority = models.CharField(max_length=10, choices=Priority.choices, default=Priority.NORMAL)
+    is_published = models.BooleanField(default=False, db_index=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="created_carol_announcements",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "events_carol_announcement"
+        ordering = ["-published_at", "-created_at"]
+
+
+class CarolLiveState(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    programme = models.OneToOneField(CarolProgramme, on_delete=models.CASCADE, related_name="live_state")
+    is_live = models.BooleanField(default=False, db_index=True)
+    current_item = models.ForeignKey(
+        CarolProgrammeItem, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="live_for_programmes",
+    )
+    is_paused = models.BooleanField(default=False)
+    organiser_message = models.CharField(max_length=500, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="updated_carol_live_states",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "events_carol_live_state"
+
+
+class ChristmasModeSettings(models.Model):
+    """Singleton seasonal presentation settings controlled by Super Admin."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    enabled = models.BooleanField(default=True)
+    snow_enabled = models.BooleanField(default=True)
+    decorations_enabled = models.BooleanField(default=True)
+    homepage_banner_enabled = models.BooleanField(default=True)
+    carol_hub_enabled = models.BooleanField(default=True)
+    countdown_enabled = models.BooleanField(default=True)
+    event_visibility_enabled = models.BooleanField(default=True)
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="updated_christmas_settings",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "events_christmas_mode_settings"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+
+class ChristmasResource(models.Model):
+    class ResourceType(models.TextChoices):
+        DEVOTIONAL = "DEVOTIONAL", "Daily devotional"
+        SERMON = "SERMON", "Sermon or message"
+        SCRIPTURE = "SCRIPTURE", "Bible reading"
+        WORSHIP = "WORSHIP", "Worship recording"
+        AUDIO = "AUDIO", "Audio resource"
+        VIDEO = "VIDEO", "Video resource"
+        GALLERY = "GALLERY", "Photo or event archive"
+        OTHER = "OTHER", "Other"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    programme = models.ForeignKey(CarolProgramme, on_delete=models.CASCADE, related_name="christmas_resources")
+    upload = models.ForeignKey(
+        "uploads.Upload", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="christmas_resources",
+    )
+    resource_type = models.CharField(max_length=12, choices=ResourceType.choices, default=ResourceType.DEVOTIONAL)
+    title = models.CharField(max_length=220)
+    summary = models.CharField(max_length=500, blank=True)
+    body = models.TextField(blank=True)
+    scripture_reference = models.CharField(max_length=180, blank=True)
+    media_url = models.URLField(max_length=1000, blank=True)
+    media_permission_confirmed = models.BooleanField(
+        default=False,
+        help_text="Confirms media publication rights and required consent for identifiable people.",
+    )
+    published_on = models.DateField(null=True, blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_published = models.BooleanField(default=False, db_index=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="created_christmas_resources",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "events_christmas_resource"
+        ordering = ["sort_order", "-published_on", "created_at"]
+
+
+class ChristmasPrayerSubmission(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending moderation"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    branch = models.ForeignKey(
+        "organizations.Branch", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="christmas_prayer_submissions",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="christmas_prayer_submissions",
+    )
+    display_name = models.CharField(max_length=100, blank=True)
+    body = models.TextField(max_length=2000)
+    is_anonymous = models.BooleanField(default=True)
+    allow_public = models.BooleanField(default=False)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    moderation_note = models.CharField(max_length=500, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="reviewed_christmas_prayers",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "events_christmas_prayer"
+        ordering = ["-created_at"]
+
+
+class ChristmasOutreachInitiative(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    branch = models.ForeignKey(
+        "organizations.Branch", on_delete=models.CASCADE,
+        related_name="christmas_outreach_initiatives",
+    )
+    title = models.CharField(max_length=220)
+    summary = models.CharField(max_length=500, blank=True)
+    details = models.TextField(blank=True)
+    location = models.CharField(max_length=220, blank=True)
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    contact_name = models.CharField(max_length=120, blank=True)
+    contact_email = models.EmailField(blank=True)
+    contact_phone = models.CharField(max_length=40, blank=True)
+    participation_url = models.URLField(max_length=1000, blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_published = models.BooleanField(default=False, db_index=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="created_christmas_outreach",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "events_christmas_outreach"
+        ordering = ["sort_order", "start_date", "created_at"]
+
+
+class ChristmasPrayerReport(models.Model):
+    class Status(models.TextChoices):
+        OPEN = "OPEN", "Open"
+        REVIEWED = "REVIEWED", "Reviewed"
+        DISMISSED = "DISMISSED", "Dismissed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    prayer = models.ForeignKey(
+        ChristmasPrayerSubmission, on_delete=models.CASCADE, related_name="reports",
+    )
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="christmas_prayer_reports",
+    )
+    reason = models.CharField(max_length=80)
+    details = models.CharField(max_length=500, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN, db_index=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="reviewed_christmas_prayer_reports",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "events_christmas_prayer_report"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["prayer", "reporter"], name="unique_christmas_prayer_reporter"),
+        ]

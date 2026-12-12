@@ -167,3 +167,49 @@ body.cf-intro-active {
     margin-top: 12px;
   }
 }
+
+/* Seasonal Christmas layer: restrained decoration, low-cost CSS motion. */
+.cf-intro__winter-effects{position:absolute;z-index:1;inset:0;overflow:hidden;pointer-events:none}
+.cf-intro__snow{position:absolute;inset:0;overflow:hidden;color:#c7b8d4}
+.cf-intro__snowflake{position:absolute;top:-8vh;opacity:.62;animation:cf-intro-snowfall linear infinite;will-change:transform}
+.cf-intro__snowflake:nth-child(3n){color:#d8bf84;opacity:.48}
+.cf-intro__snowflake:nth-child(4n){color:#a99ab7;opacity:.42}
+.cf-intro__garland{position:absolute;top:-38px;width:clamp(125px,21vw,245px);height:112px;border-top:5px solid #397354;border-radius:50%;filter:drop-shadow(0 3px 2px rgba(27,62,46,.12))}
+.cf-intro__garland:before,.cf-intro__garland:after{content:"";position:absolute;top:-7px;width:12px;height:12px;border-radius:50%;background:#d7bd7e;box-shadow:0 0 0 3px rgba(215,189,126,.13),0 0 12px rgba(215,189,126,.28)}
+.cf-intro__garland:before{left:25%;top:14px}
+.cf-intro__garland:after{right:18%;top:28px}
+.cf-intro__garland--left{left:-44px;transform:rotate(13deg)}
+.cf-intro__garland--right{right:-44px;transform:scaleX(-1) rotate(13deg)}
+.cf-intro__garland i{position:absolute;top:-12px;width:22px;height:28px;border-radius:100% 0 100% 0;background:#397354;transform:rotate(35deg);opacity:.86}
+.cf-intro__garland i:nth-child(1){left:32%;top:4px}
+.cf-intro__garland i:nth-child(2){left:56%;top:16px;transform:rotate(75deg)}
+.cf-intro__garland i:nth-child(3){left:76%;top:2px;transform:rotate(25deg)}
+.cf-intro__hanging-ornament{position:absolute;top:0;width:1px;height:clamp(34px,8vh,80px);background:rgba(192,160,98,.7)}
+.cf-intro__hanging-ornament:after{content:"";position:absolute;left:-9px;bottom:-17px;width:19px;height:19px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fff4d5 0 8%,#d9bd7d 24%,#947444 100%);box-shadow:0 2px 8px rgba(66,47,23,.14)}
+.cf-intro__hanging-ornament--left{left:13%;height:65px}
+.cf-intro__hanging-ornament--right{right:13%;height:48px}
+.cf-intro__brand-scene,.cf-intro__chapel-scene{background:radial-gradient(ellipse at 50% 48%,#fff 0%,#fff 58%,#f8f5fb 100%)}
+.cf-intro__brand-lockup,.cf-intro__chapel-lockup{z-index:1}
+.cf-intro__winter-effects{mix-blend-mode:multiply}
+.cf-intro__skip{z-index:3}
+@keyframes cf-intro-snowfall{
+  0%{transform:translate3d(0,-8vh,0) rotate(0deg)}
+  50%{transform:translate3d(22px,50vh,0) rotate(180deg)}
+  100%{transform:translate3d(-10px,112vh,0) rotate(360deg)}
+}
+@media(max-width:600px){
+  .cf-intro__garland{width:136px;height:82px;top:-29px}
+  .cf-intro__garland--left{left:-58px}
+  .cf-intro__garland--right{right:-58px}
+  .cf-intro__hanging-ornament--left{left:17%;height:42px}
+  .cf-intro__hanging-ornament--right{right:17%;height:34px}
+  .cf-intro__snowflake{opacity:.42}
+  .cf-intro__snowflake:nth-child(n+17){display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .cf-intro__snowflake{animation:none!important;top:6vh}
+}
+
+.cf-intro__winter-effects--inactive{display:none}
+.cf-intro__winter-effects--snow-off .cf-intro__snow{display:none}
+.cf-intro__winter-effects--decorations-off .cf-intro__garland,.cf-intro__winter-effects--decorations-off .cf-intro__hanging-ornament{display:none}

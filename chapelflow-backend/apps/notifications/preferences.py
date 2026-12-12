@@ -126,7 +126,7 @@ def create_notification(*, recipient, category, channel, title, body, href="", i
     if not allowed:
         return None
     target = href or DEFAULT_HREFS.get(category, "/app/notifications")
-    if not (target == "/app" or target.startswith("/app/") or target == "/livestream") or target.startswith("//"):
+    if not (target == "/app" or target.startswith("/app/") or target in {"/livestream", "/christmas/carol"}) or target.startswith("//"):
         raise ValueError("Notification links must stay inside the application.")
     values = dict(
         recipient=recipient, category=category, channel=channel, title=title,

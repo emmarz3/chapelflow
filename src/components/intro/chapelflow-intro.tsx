@@ -6,9 +6,11 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../../features/auth-context";
+import { API_BASE_URL } from "../../lib/api";
 import { INTRO_CONFIG, shouldPlayIntro } from "./intro.config";
 
 function storageHas(kind: "sessionStorage" | "localStorage", key: string) {
@@ -26,6 +28,7 @@ export function ChapelFlowIntro() {
   const finished = useRef(false);
   const overlayRef = useRef<HTMLDivElement>(null);
   const logoRef = useRef<HTMLImageElement>(null);
+  const [winterSettings, setWinterSettings] = useState({ active: true, snow_enabled: true, decorations_enabled: true });
   const [visible, setVisible] = useState(() => {
     if (
       typeof window === "undefined" ||
@@ -41,6 +44,26 @@ export function ChapelFlowIntro() {
     );
   });
 
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_BASE_URL}/christmas/settings/`, {
+      credentials: "include",
+      headers: { Accept: "application/json" },
+    })
+      .then(async (response) => response.ok ? await response.json() : null)
+      .then((payload: { data?: { active?: boolean; enabled?: boolean; snow_enabled?: boolean; decorations_enabled?: boolean } } | null) => {
+        if (!active || !payload?.data) return;
+        setWinterSettings({
+          active: payload.data.active ?? payload.data.enabled ?? true,
+          snow_enabled: payload.data.snow_enabled ?? true,
+          decorations_enabled: payload.data.decorations_enabled ?? true,
+        });
+      })
+      .catch(() => {
+        // Seasonal decoration is non-critical; keep the lightweight defaults.
+      });
+    return () => { active = false; };
+  }, []);
   const finish = useCallback(() => {
     if (finished.current) return;
     finished.current = true;
@@ -190,6 +213,28 @@ export function ChapelFlowIntro() {
 
   return (
     <div className="cf-intro" ref={overlayRef} role="presentation">
+      <div className={`cf-intro__winter-effects${!winterSettings.active ? " cf-intro__winter-effects--inactive" : ""}${!winterSettings.snow_enabled ? " cf-intro__winter-effects--snow-off" : ""}${!winterSettings.decorations_enabled ? " cf-intro__winter-effects--decorations-off" : ""}`} aria-hidden="true">
+        <div className="cf-intro__garland cf-intro__garland--left"><i /><i /><i /></div>
+        <div className="cf-intro__garland cf-intro__garland--right"><i /><i /><i /></div>
+        <div className="cf-intro__hanging-ornament cf-intro__hanging-ornament--left" />
+        <div className="cf-intro__hanging-ornament cf-intro__hanging-ornament--right" />
+        <div className="cf-intro__snow">
+          {Array.from({ length: 32 }, (_, index) => (
+            <span
+              key={index}
+              className="cf-intro__snowflake"
+              style={{
+                left: `${(index * 37 + 11) % 100}%`,
+                animationDelay: `-${(index % 11) * 1.7}s`,
+                animationDuration: `${11 + (index % 7) * 2}s`,
+                fontSize: `${8 + (index % 5) * 3}px`,
+              } as CSSProperties}
+            >
+              {index % 4 === 0 ? "✧" : "❄"}
+            </span>
+          ))}
+        </div>
+      </div>
       <div className="cf-intro__brand-scene" aria-hidden="true">
         <div className="cf-intro__edge" aria-hidden="true" />
         <div className="cf-intro__brand-lockup">

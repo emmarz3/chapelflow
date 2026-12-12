@@ -17,6 +17,7 @@ import {
   ScheduleSection,
 } from "./home-sections";
 import { RequestModal, type RequestTarget } from "./request-modal";
+import { ChristmasHomeBanner } from "../christmas-carol";
 import { SmartLink } from "./smart-link";
 import { useNow, usePublicHomepage, useRegistered } from "./use-homepage";
 
@@ -358,6 +359,7 @@ export function HomePage() {
         <HeroSlideshow primaryImage={hero.imageUrl || "/chapel-hero.jpg"} siteName={content.siteName} caption={hero.imageCaption} />
       </section>
 
+      <ChristmasHomeBanner />
       <VerseOfTheDay content={content} />
 
       <section className="cuc-home__belonging">

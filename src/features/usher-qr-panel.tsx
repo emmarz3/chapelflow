@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { QrCode, X } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { CHAPELFLOW_PUBLIC_URL } from "./usher-website-qr";
 import { UsherCheckpointQr } from "./usher-attendance";
 import "./usher-qr-panel.css";
@@ -13,6 +14,8 @@ type UsherQrPanelProps = {
 export function UsherQrPanel({ open, onClose }: UsherQrPanelProps) {
   const [websiteQr, setWebsiteQr] = useState("");
   const [websiteQrError, setWebsiteQrError] = useState("");
+  const [searchParams] = useSearchParams();
+  const expectedSessionId = searchParams.get("session") || undefined;
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -105,7 +108,7 @@ export function UsherQrPanel({ open, onClose }: UsherQrPanelProps) {
 
           <section className="usher-qr-panel__section" aria-labelledby="usher-attendance-qr-title">
             <h3 id="usher-attendance-qr-title">Attendance QR</h3>
-            <UsherCheckpointQr compact panel />
+            <UsherCheckpointQr compact panel expectedSessionId={expectedSessionId} />
           </section>
         </div>
       </aside>
