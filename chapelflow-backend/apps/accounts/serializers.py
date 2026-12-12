@@ -229,24 +229,42 @@ class LocalSuperAdminSetupSerializer(serializers.Serializer):
 
 class LoginSerializer(serializers.Serializer):
     """
-    Accepts either `matric_no` or `email` as the identifier, matching the
-    two supported login flows (student/member vs staff/admin).
+    Accept the frontend/API-contract `identifier` field as well as the
+    legacy `matric_no` and `email` fields used by direct API clients.
+    Student IDs and emails are resolved to the same canonical account lookup.
     """
+    identifier = serializers.CharField(required=False, allow_blank=False)
     matric_no = serializers.CharField(required=False, allow_blank=False)
     email = serializers.EmailField(required=False, allow_blank=False)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
     otp = serializers.CharField(required=False, allow_blank=True)
 
     def validate(self, attrs):
+        identifier = attrs.get("identifier")
         matric_no = attrs.get("matric_no")
         email = attrs.get("email")
         password = attrs.get("password")
 
-        if not matric_no and not email:
-            raise serializers.ValidationError({"matric_no": ["Provide a matriculation number or an email."]})
+        # The public frontend and documented API send one identifier field.
+        # Keep accepting the legacy field pair for existing integrations.
+        if identifier:
+            identifier = identifier.strip()
+            if "@" in identifier:
+                email = identifier
+                matric_no = None
+            else:
+                matric_no = identifier
+                email = None
 
-        identifier = matric_no or email
-        user = authenticate(request=self.context.get("request"), username=identifier, password=password)
+        if not matric_no and not email:
+            raise serializers.ValidationError({"identifier": ["Provide a matriculation number or an email."]})
+
+        login_identifier = matric_no or email
+        user = authenticate(
+            request=self.context.get("request"),
+            username=login_identifier,
+            password=password,
+        )
 
         if user is None:
             raise serializers.ValidationError({"non_field_errors": ["Invalid credentials."]})
