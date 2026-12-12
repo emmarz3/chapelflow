@@ -26,9 +26,9 @@ class SuperAdminAccountTests(TestCase):
             first_name="Admin", last_name="One",
         )
 
-    def test_only_seven_active_usher_accounts_can_be_provisioned(self):
+    def test_only_twelve_active_usher_accounts_can_be_provisioned(self):
         request = SimpleNamespace(user=self.admin)
-        for number in range(1, 8):
+        for number in range(1, 13):
             serializer = InstitutionalAccountSerializer(
                 data={
                     "email": f"usher{number}@example.edu", "first_name": "Usher", "last_name": str(number),
@@ -39,23 +39,23 @@ class SuperAdminAccountTests(TestCase):
             self.assertTrue(serializer.is_valid(), serializer.errors)
             serializer.save()
 
-        self.assertEqual(User.objects.filter(role="ATTENDANCE_USHER", is_active=True).count(), 7)
+        self.assertEqual(User.objects.filter(role="ATTENDANCE_USHER", is_active=True).count(), 12)
 
-        eighth = InstitutionalAccountSerializer(
+        thirteenth = InstitutionalAccountSerializer(
             data={
-                "email": "usher8@example.edu", "first_name": "Usher", "last_name": "Eight",
+                "email": "usher13@example.edu", "first_name": "Usher", "last_name": "Thirteen",
                 "password": "An-appropriately-long-test-password-123", "role": "ATTENDANCE_USHER",
             },
             context={"request": request},
         )
-        self.assertTrue(eighth.is_valid(), eighth.errors)
+        self.assertTrue(thirteenth.is_valid(), thirteenth.errors)
         with self.assertRaises(serializers.ValidationError) as raised:
-            eighth.save()
-        self.assertIn("Only 7 active Attendance Usher accounts are allowed.", str(raised.exception))
+            thirteenth.save()
+        self.assertIn("Only 12 active Attendance Usher accounts are allowed.", str(raised.exception))
 
-    def test_inactive_usher_does_not_consume_one_of_seven_active_slots(self):
+    def test_inactive_usher_does_not_consume_one_of_twelve_active_slots(self):
         request = SimpleNamespace(user=self.admin)
-        for number in range(1, 8):
+        for number in range(1, 13):
             serializer = InstitutionalAccountSerializer(
                 data={
                     "email": f"usher{number}@example.edu", "first_name": "Usher", "last_name": str(number),
@@ -78,18 +78,18 @@ class SuperAdminAccountTests(TestCase):
 
         replacement = InstitutionalAccountSerializer(
             data={
-                "email": "usher8@example.edu", "first_name": "Usher", "last_name": "Eight",
+                "email": "usher13@example.edu", "first_name": "Usher", "last_name": "Thirteen",
                 "password": "An-appropriately-long-test-password-123", "role": "ATTENDANCE_USHER",
             },
             context={"request": request},
         )
         self.assertTrue(replacement.is_valid(), replacement.errors)
         replacement.save()
-        self.assertEqual(User.objects.filter(role="ATTENDANCE_USHER", is_active=True).count(), 7)
+        self.assertEqual(User.objects.filter(role="ATTENDANCE_USHER", is_active=True).count(), 12)
 
-    def test_reactivating_usher_is_blocked_when_seven_other_active_ushers_exist(self):
+    def test_reactivating_usher_is_blocked_when_twelve_other_active_ushers_exist(self):
         request = SimpleNamespace(user=self.admin)
-        for number in range(1, 8):
+        for number in range(1, 13):
             serializer = InstitutionalAccountSerializer(
                 data={
                     "email": f"usher{number}@example.edu", "first_name": "Usher", "last_name": str(number),
@@ -118,7 +118,7 @@ class SuperAdminAccountTests(TestCase):
         self.assertTrue(reactivate.is_valid(), reactivate.errors)
         with self.assertRaises(serializers.ValidationError) as raised:
             reactivate.save()
-        self.assertIn("Only 7 active Attendance Usher accounts are allowed.", str(raised.exception))
+        self.assertIn("Only 12 active Attendance Usher accounts are allowed.", str(raised.exception))
 
     def test_bootstrap_is_idempotent_and_refuses_a_conflicting_identity(self):
         # The existing test admin establishes the single-admin condition.
