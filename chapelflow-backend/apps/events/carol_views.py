@@ -107,6 +107,7 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         "public": None,
         "live": PermissionCodes.EVENTS_UPDATE,
         "attendance_session": PermissionCodes.ATTENDANCE_CREATE,
+        "attendance_report": PermissionCodes.ATTENDANCE_VIEW,
     }
 
     def get_permissions(self):
@@ -586,6 +587,7 @@ class ChristmasPrayerSubmissionViewSet(BranchScopedQuerysetMixin, StandardModelV
         "retrieve": PermissionCodes.EVENTS_VIEW,
         "public": None,
         "submit": None,
+        "report": None,
         "submissions": PermissionCodes.EVENTS_VIEW,
         "moderate": PermissionCodes.EVENTS_UPDATE,
     }
@@ -593,7 +595,7 @@ class ChristmasPrayerSubmissionViewSet(BranchScopedQuerysetMixin, StandardModelV
     def get_permissions(self):
         if self.action == "public":
             return [AllowAny()]
-        if self.action == "submit":
+        if self.action in {"submit", "report"}:
             return [IsAuthenticated()]
         return super().get_permissions()
 
@@ -625,6 +627,26 @@ class ChristmasPrayerSubmissionViewSet(BranchScopedQuerysetMixin, StandardModelV
             status=201,
         )
 
+    @action(detail=True, methods=["post"], url_path="report")
+    def report(self, request, pk=None):
+        prayer = self.get_object()
+        if prayer.status != ChristmasPrayerSubmission.Status.APPROVED or not prayer.allow_public:
+            return error_response("This prayer is not available for public reporting.", status=404)
+        serializer = ChristmasPrayerReportCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        report, created = ChristmasPrayerReport.objects.get_or_create(
+            prayer=prayer,
+            reporter=request.user,
+            defaults=serializer.validated_data,
+        )
+        if not created:
+            return error_response("You have already reported this prayer. The Chapel team can review your existing report.", status=409)
+        return success_response(
+            {"id": str(report.id), "status": report.status},
+            message="Your report has been sent privately to the Chapel moderation team.",
+            status=201,
+        )
+
     @action(detail=False, methods=["get"], url_path="submissions")
     def submissions(self, request):
         queryset = self.get_queryset().filter(status=ChristmasPrayerSubmission.Status.PENDING)
@@ -639,5 +661,44 @@ class ChristmasPrayerSubmissionViewSet(BranchScopedQuerysetMixin, StandardModelV
             return error_response("You cannot moderate prayers for this chapel branch.", status=403)
         serializer = ChristmasPrayerModerationSerializer(prayer, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+        if serializer.validated_data.get("status") == ChristmasPrayerSubmission.Status.APPROVED and not prayer.allow_public:
+            return error_response("This prayer cannot be published because the author did not grant public consent.", status=400)
         serializer.save(reviewed_by=request.user, reviewed_at=timezone.now())
+        if prayer.status == ChristmasPrayerSubmission.Status.REJECTED:
+            prayer.reports.filter(status=ChristmasPrayerReport.Status.OPEN).update(
+                status=ChristmasPrayerReport.Status.REVIEWED,
+                reviewed_by=request.user,
+                reviewed_at=timezone.now(),
+                review_note="The prayer was removed from public display.",
+            )
         return success_response(ChristmasPrayerSubmissionSerializer(prayer).data)
+
+
+
+class ChristmasPrayerReportViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
+    serializer_class = ChristmasPrayerReportSerializer
+    permission_classes = [HasRolePermission]
+    branch_field_lookup = "prayer__branch"
+    filterset_fields = ["status", "prayer"]
+
+    permission_action_map = {
+        "list": PermissionCodes.EVENTS_VIEW,
+        "retrieve": PermissionCodes.EVENTS_VIEW,
+        "update": PermissionCodes.EVENTS_UPDATE,
+        "partial_update": PermissionCodes.EVENTS_UPDATE,
+    }
+
+    def get_base_queryset(self):
+        return ChristmasPrayerReport.objects.select_related(
+            "prayer", "reporter", "reviewed_by", "prayer__branch",
+        )
+
+    def perform_update(self, serializer):
+        report = self.get_object()
+        if not user_has_completed_required_mfa(self.request.user):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Complete your required authenticator setup before reviewing reports.")
+        if not user_can_access_branch(self.request.user, report.prayer.branch_id):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You cannot review this report for another chapel branch.")
+        serializer.save(reviewed_by=self.request.user, reviewed_at=timezone.now())
