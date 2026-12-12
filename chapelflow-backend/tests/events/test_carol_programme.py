@@ -126,6 +126,11 @@ class TestCarolProgramme:
             "is_published": True,
         }, format="json")
         assert unlicensed_hymn.status_code == 400
+        default_published_hymn = api_client.post("/api/v1/carol-items/", {
+            "section": str(section.id), "item_type": "HYMN",
+            "title": "Default-published hymn", "lyrics": "Rights still need confirmation",
+        }, format="json")
+        assert default_published_hymn.status_code == 400
         hymn_response = api_client.post("/api/v1/carol-items/", {
             "section": str(section.id), "item_type": "HYMN",
             "title": "O Come All Ye Faithful", "lyrics": "Verse one",
