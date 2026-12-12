@@ -263,17 +263,23 @@ python manage.py createsuperuser  # prompts for email + password; role=SUPER_ADM
 
 ## Authentication
 
-Two login flows, both hitting `POST /api/v1/auth/login/`:
+The preferred login contract is `POST /api/v1/auth/login/` with one
+`identifier` field. The backend detects an email address or matriculation
+number and keeps accepting the legacy `email` and `matric_no` fields for
+older integrations.
 
 **Students/members** (matriculation number):
 ```json
-{"matric_no": "SWE/2024/005", "password": "..."}
+{"identifier": "SWE/2024/005", "password": "..."}
 ```
 
 **Staff/admins** (email):
 ```json
-{"email": "admin@example.com", "password": "..."}
+{"identifier": "admin@example.com", "password": "..."}
 ```
+
+Legacy direct API requests using `{"matric_no": "...", "password": "..."}`
+or `{"email": "...", "password": "..."}` remain supported.
 
 Matric numbers are validated against `MATRIC_NUMBER_REGEX` (default
 `^[A-Z]{2,6}/[0-9]{2,4}/[0-9]{3,6}$`, configurable via `.env` since real
