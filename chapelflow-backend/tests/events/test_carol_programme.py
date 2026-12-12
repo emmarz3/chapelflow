@@ -134,7 +134,27 @@ class TestCarolProgramme:
         assert public.status_code == 200
         assert public.data["data"]["sections"][0]["items"][0]["title"] == "O Come All Ye Faithful"
 
-        # Any content edit invalidates the approval and withdraws the public version.
+        live_response = api_client.patch(
+            f"/api/v1/carol-programmes/{programme.id}/live/",
+            {"is_live": True, "current_item": str(hymn.id)},
+            format="json",
+        )
+        assert live_response.status_code == 200
+        paused = api_client.patch(
+            f"/api/v1/carol-programmes/{programme.id}/live/",
+            {"is_paused": True},
+            format="json",
+        )
+        assert paused.status_code == 200
+        assert paused.data["data"]["is_paused"] is True
+        resumed = api_client.patch(
+            f"/api/v1/carol-programmes/{programme.id}/live/",
+            {"is_paused": False},
+            format="json",
+        )
+        assert resumed.status_code == 200
+
+        # Any content edit invalidates the approval, withdraws the public version and ends live mode.
         edited_hymn = api_client.patch(
             f"/api/v1/carol-items/{hymn.id}/",
             {"lyrics": "Updated approved lyrics"},
@@ -144,6 +164,10 @@ class TestCarolProgramme:
         programme.refresh_from_db()
         assert not programme.is_approved
         assert not programme.is_published
+        live_state = programme.live_state
+        assert not live_state.is_live
+        assert not live_state.is_paused
+        assert live_state.ended_at is not None
         withdrawn = api_client.get("/api/v1/carol-programmes/public/chrisland-university-carol-2026/")
         assert withdrawn.status_code == 404
 
@@ -171,6 +195,12 @@ class TestCarolProgramme:
         }, format="json")
         assert response.status_code == 201
         programme = CarolProgramme.objects.get(event=event)
+        empty_approval = api_client.post(
+            f"/api/v1/carol-programmes/{programme.id}/approve/",
+            {},
+            format="json",
+        )
+        assert empty_approval.status_code == 400
         _seed_minimum_programme_content(api_client, programme.id)
         _approve_and_publish(api_client, programme.id)
         api_client.post("/api/v1/carol-announcements/", {
