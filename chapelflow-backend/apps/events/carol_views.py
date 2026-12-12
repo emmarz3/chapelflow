@@ -61,7 +61,6 @@ def _set_event_optional(event):
         sessions.filter(
             attendance_requirement=AttendanceRequirement.REQUIRED,
             is_open=True,
-            state=AttendanceSessionState.OPEN,
         ).update(attendance_requirement=AttendanceRequirement.OPTIONAL)
 
 
