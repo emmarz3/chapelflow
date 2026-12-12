@@ -70,6 +70,9 @@ type CarolProgramme = {
   };
 };
 type CarolAnnouncementItem = { id: string; title: string; body: string; priority: string; published_at?: string };
+type CarolResource = { id: string; programme: string; resource_type: string; title: string; summary?: string; body?: string; scripture_reference?: string; media_url?: string; published_on?: string; sort_order?: number; is_published: boolean };
+type ChristmasOutreach = { id: string; branch: string; title: string; summary?: string; details?: string; location?: string; start_date?: string; end_date?: string; contact_name?: string; contact_email?: string; contact_phone?: string; participation_url?: string; is_published: boolean };
+type ChristmasPrayer = { id: string; body: string; display_label?: string; display_name?: string; is_anonymous?: boolean; allow_public?: boolean; status?: string; created_at: string };
 type ChristmasSettings = {
   enabled: boolean;
   active?: boolean;
@@ -263,7 +266,7 @@ export function CarolProgrammePage() {
   const queryClient = useQueryClient();
   const canManage = Boolean(user && (user.role === "super_admin" || hasPermission(user, "events:write")));
   const canCreate = Boolean(user && (user.role === "super_admin" || hasPermission(user, "events:write")));
-  const [activeTab, setActiveTab] = useState<"programme" | "live" | "share" | "memories">("programme");
+  const [activeTab, setActiveTab] = useState<"programme" | "live" | "collection" | "community" | "share" | "memories">("programme");
   const [search, setSearch] = useState("");
   const [fontSize, setFontSize] = useState(18);
   const [followAlong, setFollowAlong] = useState(false);
@@ -276,6 +279,7 @@ export function CarolProgrammePage() {
   const wakeLockRef = useRef<WakeLockHandle | null>(null);
   const [greeting, setGreeting] = useState("Wishing you a Christmas filled with the joy and peace of Christ.");
   const [greetingStyle, setGreetingStyle] = useState("purple");
+  const [prayerSubmitted, setPrayerSubmitted] = useState(false);
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -354,6 +358,38 @@ export function CarolProgrammePage() {
       await api.get(`/carol-announcements/?programme=${encodeURIComponent(programme!.id)}&page=1&page_size=100`),
     ),
     enabled: canManage && Boolean(programme?.id),
+  });
+  const publicResourcesQuery = useQuery({
+    queryKey: ["christmas-resources-public", programme?.id],
+    queryFn: async () => extractList<CarolResource>(
+      await api.get(`/christmas-resources/public/?programme=${encodeURIComponent(programme!.id)}`),
+    ),
+    enabled: Boolean(programme?.id && programme.is_published),
+  });
+  const adminResourcesQuery = useQuery({
+    queryKey: ["christmas-resources-admin", programme?.id],
+    queryFn: async () => extractList<CarolResource>(
+      await api.get(`/christmas-resources/?programme=${encodeURIComponent(programme!.id)}&page=1&page_size=100`),
+    ),
+    enabled: canManage && Boolean(programme?.id),
+  });
+  const outreachPublicQuery = useQuery({
+    queryKey: ["christmas-outreach-public"],
+    queryFn: async () => extractList<ChristmasOutreach>(await api.get("/christmas-outreach/public/")),
+  });
+  const outreachAdminQuery = useQuery({
+    queryKey: ["christmas-outreach-admin"],
+    queryFn: async () => extractList<ChristmasOutreach>(await api.get("/christmas-outreach/?page=1&page_size=100")),
+    enabled: canManage,
+  });
+  const prayerWallQuery = useQuery({
+    queryKey: ["christmas-prayers-public"],
+    queryFn: async () => extractList<ChristmasPrayer>(await api.get("/christmas-prayers/public/")),
+  });
+  const prayerSubmissionsQuery = useQuery({
+    queryKey: ["christmas-prayers-pending"],
+    queryFn: async () => extractList<ChristmasPrayer>(await api.get("/christmas-prayers/submissions/")),
+    enabled: canManage,
   });
 
   const createProgramme = useMutation({
@@ -438,6 +474,51 @@ export function CarolProgrammePage() {
   const updateSeasonSettings = useMutation({
     mutationFn: (payload: Partial<ChristmasSettings>) => api.patch("/christmas/settings/", payload),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["christmas-mode-settings"] }),
+  });
+  const createChristmasResource = useMutation({
+    mutationFn: (payload: Record<string, unknown>) => api.post("/christmas-resources/", payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["christmas-resources-admin", programme?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["christmas-resources-public", programme?.id] });
+    },
+  });
+  const updateChristmasResource = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Record<string, unknown> }) =>
+      api.patch(`/christmas-resources/${id}/`, payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["christmas-resources-admin", programme?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["christmas-resources-public", programme?.id] });
+    },
+  });
+  const createOutreach = useMutation({
+    mutationFn: (payload: Record<string, unknown>) => api.post("/christmas-outreach/", payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["christmas-outreach-admin"] });
+      await queryClient.invalidateQueries({ queryKey: ["christmas-outreach-public"] });
+    },
+  });
+  const updateOutreach = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Record<string, unknown> }) =>
+      api.patch(`/christmas-outreach/${id}/`, payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["christmas-outreach-admin"] });
+      await queryClient.invalidateQueries({ queryKey: ["christmas-outreach-public"] });
+    },
+  });
+  const submitPrayer = useMutation({
+    mutationFn: (payload: Record<string, unknown>) => api.post("/christmas-prayers/submit/", payload),
+    onSuccess: async () => {
+      setPrayerSubmitted(true);
+      await queryClient.invalidateQueries({ queryKey: ["christmas-prayers-public"] });
+    },
+  });
+  const moderatePrayer = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: "APPROVED" | "REJECTED" }) =>
+      api.patch(`/christmas-prayers/${id}/moderate/`, { status }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["christmas-prayers-pending"] });
+      await queryClient.invalidateQueries({ queryKey: ["christmas-prayers-public"] });
+    },
   });
   const openCarolAttendance = useMutation({
     mutationFn: () => api.post<{ data: { id: string; attendance_requirement: string; is_open: boolean } }>(
@@ -600,6 +681,58 @@ export function CarolProgrammePage() {
     event.currentTarget.reset();
   }
 
+  function onCreateResource(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!programme) return;
+    const data = new FormData(event.currentTarget);
+    createChristmasResource.mutate({
+      programme: programme.id,
+      resource_type: String(data.get("resource_type") || "DEVOTIONAL"),
+      title: String(data.get("title") || "").trim(),
+      summary: String(data.get("summary") || "").trim(),
+      body: String(data.get("body") || "").trim(),
+      scripture_reference: String(data.get("scripture_reference") || "").trim(),
+      media_url: String(data.get("media_url") || "").trim(),
+      published_on: String(data.get("published_on") || "") || null,
+      sort_order: Number(data.get("sort_order") || 1),
+      is_published: false,
+    });
+    event.currentTarget.reset();
+  }
+
+  function onCreateOutreach(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!programme?.event_branch_id) return;
+    const data = new FormData(event.currentTarget);
+    createOutreach.mutate({
+      branch: programme.event_branch_id,
+      title: String(data.get("title") || "").trim(),
+      summary: String(data.get("summary") || "").trim(),
+      details: String(data.get("details") || "").trim(),
+      location: String(data.get("location") || "").trim(),
+      start_date: String(data.get("start_date") || "") || null,
+      end_date: String(data.get("end_date") || "") || null,
+      contact_name: String(data.get("contact_name") || "").trim(),
+      contact_email: String(data.get("contact_email") || "").trim(),
+      contact_phone: String(data.get("contact_phone") || "").trim(),
+      participation_url: String(data.get("participation_url") || "").trim(),
+      is_published: false,
+    });
+    event.currentTarget.reset();
+  }
+
+  function onSubmitPrayer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    submitPrayer.mutate({
+      body: String(data.get("body") || "").trim(),
+      display_name: String(data.get("display_name") || "").trim(),
+      is_anonymous: data.get("is_anonymous") === "on",
+      allow_public: data.get("allow_public") === "on",
+    });
+    event.currentTarget.reset();
+  }
+
   function onCreateAnnouncement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!programme) return;
@@ -656,6 +789,8 @@ export function CarolProgrammePage() {
       <nav className="carol-tabs" aria-label="Carol sections">
         <button type="button" className={activeTab === "programme" ? "is-active" : ""} onClick={() => setActiveTab("programme")}><BookOpen /> Programme</button>
         <button type="button" className={activeTab === "live" ? "is-active" : ""} onClick={() => setActiveTab("live")}><Radio /> Live Carol</button>
+        <button type="button" className={activeTab === "collection" ? "is-active" : ""} onClick={() => setActiveTab("collection")}><BookOpen /> Christmas collection</button>
+        <button type="button" className={activeTab === "community" ? "is-active" : ""} onClick={() => setActiveTab("community")}><Heart /> Prayer & outreach</button>
         <button type="button" className={activeTab === "share" ? "is-active" : ""} onClick={() => setActiveTab("share")}><Share2 /> Share & greetings</button>
         <button type="button" className={activeTab === "memories" ? "is-active" : ""} onClick={() => setActiveTab("memories")}><Gift /> Carol memories</button>
       </nav>
@@ -738,6 +873,99 @@ export function CarolProgrammePage() {
             <div className="carol-live-card"><span className="carol-live-dot"/><h3>{allItems.find((item) => item.id === liveState.current_item)?.title || "The Carol is in progress"}</h3><p>{liveState.organiser_message || "Follow the current programme section below."}</p>{activeItem?.audio_url && <audio controls preload="none" src={activeItem.audio_url}>Your browser does not support audio playback.</audio>}<button type="button" className="carol-button carol-button--primary" onClick={() => { setActiveTab("programme"); setFollowAlong(true); if (liveState.current_item) setActiveItemId(liveState.current_item); }}>Open current item <ArrowRight /></button></div>
           ) : <div className="carol-empty"><Radio/><h3>Live Carol will appear here</h3><p>The event team will activate Live Carol Mode when the programme begins. Until then, you can read and save the published hymns.</p><button type="button" className="carol-button carol-button--secondary" onClick={() => programmeQuery.refetch()}>Check for updates</button></div>}
           <div className="carol-announcements"><div className="carol-subheading"><Megaphone/><h3>Official announcements</h3></div>{publicAnnouncements.length ? publicAnnouncements.map((announcement) => <article key={announcement.id} className="carol-announcement"><span>{announcement.priority === "IMPORTANT" ? "IMPORTANT" : "CHAPEL UPDATE"}</span><h4>{announcement.title}</h4><p>{announcement.body}</p></article>) : <p className="carol-muted">No event announcements have been published yet.</p>}</div>
+        </section>
+      )}
+
+      {activeTab === "collection" && (
+        <section className="carol-content carol-collection">
+          <div className="carol-live-heading"><div><p className="carol-eyebrow">Upper Room · Christmas Edition</p><h2>Christmas worship & reflection collection</h2><p>Approved devotionals, sermons, scripture readings, worship recordings and Carol highlights in one place.</p></div></div>
+          <div className="carol-resource-grid">
+            {(canManage ? adminResourcesQuery.data : publicResourcesQuery.data)?.map((resource) => (
+              <article className="carol-resource-card" key={resource.id}>
+                <span>{resource.resource_type.replaceAll("_", " ")}</span>
+                <h3>{resource.title}</h3>
+                {resource.scripture_reference && <strong>{resource.scripture_reference}</strong>}
+                {resource.summary && <p>{resource.summary}</p>}
+                {resource.body && <details><summary>Read resource</summary><p>{resource.body}</p></details>}
+                {resource.media_url && <a href={resource.media_url} target="_blank" rel="noreferrer" className="carol-text-link"><ExternalLink/> Open media</a>}
+                {canManage && <button type="button" className="carol-text-link" onClick={() => updateChristmasResource.mutate({ id: resource.id, payload: { is_published: !resource.is_published } })}>{resource.is_published ? "Unpublish" : "Publish resource"} · {resource.is_published ? "Live" : "Draft"}</button>}
+              </article>
+            ))}
+            {(!canManage && !(publicResourcesQuery.data || []).length) && <div className="carol-empty"><BookOpen/><h3>Christmas collection is being prepared</h3><p>Authorised media and communications personnel will publish approved Christmas devotionals, sermons, scripture readings and worship resources here.</p><Link to="/sermons" className="carol-text-link">Browse Chapel sermons <ExternalLink/></Link></div>}
+          </div>
+          {canManage && programme && (
+            <form className="carol-admin-form carol-resource-form" onSubmit={onCreateResource}>
+              <h3>Add to Christmas / Upper Room collection</h3>
+              <p>Use approved content or media URLs. Publish only after checking ownership and recording permissions.</p>
+              <div className="carol-admin-form__pair"><label className="carol-field">Resource type<select name="resource_type"><option value="DEVOTIONAL">Daily devotional</option><option value="SERMON">Sermon / message</option><option value="SCRIPTURE">Bible reading</option><option value="WORSHIP">Worship recording</option><option value="AUDIO">Audio resource</option><option value="VIDEO">Video resource</option><option value="GALLERY">Carol photo / archive</option><option value="OTHER">Other</option></select></label><label className="carol-field">Publication date<input type="date" name="published_on"/></label></div>
+              <label className="carol-field">Title<input name="title" required/></label>
+              <label className="carol-field">Summary<input name="summary" maxLength={500}/></label>
+              <label className="carol-field">Scripture reference<input name="scripture_reference"/></label>
+              <label className="carol-field">Resource text<textarea name="body" rows={4}/></label>
+              <label className="carol-field">Approved media link<input name="media_url" type="url" placeholder="https://…"/></label>
+              <button type="submit" className="carol-button carol-button--secondary" disabled={createChristmasResource.isPending}>Save resource draft</button>
+            </form>
+          )}
+        </section>
+      )}
+
+      {activeTab === "community" && (
+        <section className="carol-content carol-community">
+          <div className="carol-live-heading"><div><p className="carol-eyebrow">Faith in action</p><h2>Christmas prayer & kindness</h2><p>A moderated space for prayer, thanksgiving and approved Chapel outreach initiatives.</p></div></div>
+          <div className="carol-community-grid">
+            <section className="carol-community-panel">
+              <div className="carol-subheading"><Heart/><h3>Christmas Prayer Wall</h3></div>
+              <p className="carol-muted">Prayer submissions are private by default. A message only appears here if the author explicitly allows public display and a Chapel moderator approves it.</p>
+              {(prayerWallQuery.data || []).map((prayer) => <article className="carol-prayer-card" key={prayer.id}><p>{prayer.body}</p><small>{prayer.display_label || "Chapel community member"} · {new Date(prayer.created_at).toLocaleDateString("en-NG")}</small></article>)}
+              {!(prayerWallQuery.data || []).length && <p className="carol-muted">No public prayer messages have been approved yet.</p>}
+              {user ? (
+                <form className="carol-admin-form" onSubmit={onSubmitPrayer}>
+                  <h4>Submit a prayer or thanksgiving</h4>
+                  <label className="carol-field">Your prayer<textarea name="body" rows={4} maxLength={2000} required placeholder="Share a prayer request or thanksgiving message…"/></label>
+                  <label className="carol-field">Display name (optional)<input name="display_name" maxLength={100}/></label>
+                  <label className="carol-check"><input type="checkbox" name="is_anonymous" defaultChecked/> Submit anonymously</label>
+                  <label className="carol-check"><input type="checkbox" name="allow_public"/> I explicitly allow this prayer to be considered for public display after moderation.</label>
+                  <button type="submit" className="carol-button carol-button--primary" disabled={submitPrayer.isPending}>{submitPrayer.isPending ? "Submitting…" : "Submit privately for moderation"}</button>
+                  {prayerSubmitted && <p className="carol-success-note">Your prayer has been submitted privately. It will not appear publicly unless you allowed it and it is approved.</p>}
+                  {submitPrayer.isError && <p className="carol-form-error">{(submitPrayer.error as Error).message}</p>}
+                </form>
+              ) : <div className="carol-login-note"><p>Guests and visitors can read the Carol programme without an account. Sign in to submit a private prayer or thanksgiving message.</p><Link to="/login" className="carol-button carol-button--secondary">Sign in to submit</Link></div>}
+            </section>
+            <section className="carol-community-panel">
+              <div className="carol-subheading"><Gift/><h3>Christmas kindness & outreach</h3></div>
+              {(outreachPublicQuery.data || []).map((initiative) => <article className="carol-outreach-card" key={initiative.id}><h4>{initiative.title}</h4>{initiative.summary && <p>{initiative.summary}</p>}{initiative.details && <p>{initiative.details}</p>}{initiative.location && <small><MapPin/> {initiative.location}</small>}{initiative.start_date && <small><CalendarDays/> {initiative.start_date}{initiative.end_date ? ` – ${initiative.end_date}` : ""}</small>}{initiative.contact_name && <small>Contact: {initiative.contact_name}</small>}{initiative.contact_email && <a href={`mailto:${initiative.contact_email}`}>{initiative.contact_email}</a>}{initiative.contact_phone && <a href={`tel:${initiative.contact_phone}`}>{initiative.contact_phone}</a>}{initiative.participation_url && <a href={initiative.participation_url} target="_blank" rel="noreferrer" className="carol-text-link">Participation details <ExternalLink/></a>}</article>)}
+              {!(outreachPublicQuery.data || []).length && <p className="carol-muted">Approved Christmas outreach initiatives will appear here when the Chapel confirms their details.</p>}
+            </section>
+          </div>
+          {canManage && (
+            <>
+              <div className="carol-admin-columns">
+                <form className="carol-admin-form" onSubmit={onCreateOutreach}>
+                  <h3>Add an outreach initiative</h3>
+                  <p>Only publish verified organisers, activity details and contact information. This form does not collect or process donations.</p>
+                  <label className="carol-field">Initiative title<input name="title" required/></label>
+                  <label className="carol-field">Summary<input name="summary" maxLength={500}/></label>
+                  <label className="carol-field">Details<textarea name="details" rows={3}/></label>
+                  <label className="carol-field">Location<input name="location"/></label>
+                  <div className="carol-admin-form__pair"><label className="carol-field">Start date<input name="start_date" type="date"/></label><label className="carol-field">End date<input name="end_date" type="date"/></label></div>
+                  <label className="carol-field">Verified contact name<input name="contact_name"/></label>
+                  <label className="carol-field">Contact email<input name="contact_email" type="email"/></label>
+                  <label className="carol-field">Contact phone<input name="contact_phone"/></label>
+                  <label className="carol-field">Participation details link<input name="participation_url" type="url"/></label>
+                  <button type="submit" className="carol-button carol-button--secondary" disabled={createOutreach.isPending || !programme?.event_branch_id}>Save outreach draft</button>
+                </form>
+                <div className="carol-admin-form">
+                  <h3>Prayer moderation queue</h3>
+                  {(prayerSubmissionsQuery.data || []).map((prayer) => <article className="carol-prayer-moderation" key={prayer.id}><p>{prayer.body}</p><small>{prayer.is_anonymous ? "Anonymous" : prayer.display_name || "Member"} · public consent: {prayer.allow_public ? "Yes" : "No"}</small><div><button type="button" onClick={() => moderatePrayer.mutate({ id: prayer.id, status: "APPROVED" })} disabled={!prayer.allow_public}>Approve for public display</button><button type="button" onClick={() => moderatePrayer.mutate({ id: prayer.id, status: "REJECTED" })}>Reject</button></div></article>)}
+                  {!(prayerSubmissionsQuery.data || []).length && <p className="carol-muted">No pending prayer submissions.</p>}
+                </div>
+              </div>
+              <div className="carol-admin-list">
+                <h3>Outreach publication</h3>
+                {(outreachAdminQuery.data || []).map((initiative) => <article className="carol-admin-announcement" key={initiative.id}><div><strong>{initiative.title}</strong><p>{initiative.summary}</p><small>{initiative.is_published ? "Published" : "Draft"}</small></div><button type="button" onClick={() => updateOutreach.mutate({ id: initiative.id, payload: { is_published: !initiative.is_published } })}>{initiative.is_published ? "Unpublish" : "Publish"}</button></article>)}
+              </div>
+            </>
+          )}
         </section>
       )}
 
