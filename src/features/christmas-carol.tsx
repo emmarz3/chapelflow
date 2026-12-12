@@ -1422,6 +1422,7 @@ export function CarolProgrammePage() {
                 </div>
                 <div className="carol-admin-toolbar__actions">
                   <button type="button" className="carol-button carol-button--secondary" onClick={() => { setActiveTab("programme"); document.getElementById("carol-programme")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}><Eye/> Preview draft</button>
+                  {!programme.is_approved && programme.is_published && <button type="button" className="carol-button carol-button--secondary" onClick={() => saveProgramme.mutate({ is_published: false })} disabled={saveProgramme.isPending}>Withdraw legacy publication</button>}
                   {!programme.is_approved && <button type="button" className="carol-button carol-button--secondary" onClick={() => approveProgramme.mutate()} disabled={approveProgramme.isPending || programme.is_published}><Check/> {approveProgramme.isPending ? "Approving…" : "Approve reviewed programme"}</button>}
                   {programme.is_approved && <button type="button" className="carol-button carol-button--primary" onClick={() => saveProgramme.mutate({ is_published: !programme.is_published })} disabled={saveProgramme.isPending}>{programme.is_published ? "Unpublish" : "Publish programme"}</button>}
                 </div>
