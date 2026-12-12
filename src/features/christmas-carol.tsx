@@ -1462,7 +1462,7 @@ export function CarolProgrammePage() {
                       {openCarolAttendance.isPending ? "Preparing voluntary check-in…" : "Open Carol QR attendance"}
                     </button>
                     {!attendanceWindowOpen && <small className="carol-muted">{nextCarolSchedule ? `The existing usher QR check-in opens at ${formatEventDateTime(nextCarolSchedule.occurrence_start)}.` : "Add a valid event schedule before opening Carol attendance. Check-in cannot open outside the official event window."}</small>}
-                    {openCarolAttendance.isSuccess && <div className="carol-success-note"><p>Carol check-in session is ready and classified OPTIONAL. The existing usher scanner will use this event-specific session.</p><Link to="/usher/attendance" className="carol-text-link"><ExternalLink/> Open existing usher QR scanner</Link></div>}
+                    {openCarolAttendance.isSuccess && <div className="carol-success-note"><p>Carol check-in session is ready and classified OPTIONAL. The existing usher scanner will use this event-specific session.</p><Link to={`/usher/attendance?session=${encodeURIComponent(openCarolAttendance.data.data.id)}`} className="carol-text-link"><ExternalLink/> Open existing usher QR scanner for this Carol</Link></div>}
                     {openCarolAttendance.isError && <p className="carol-form-error">{(openCarolAttendance.error as Error).message}</p>}
                   </div>
                 )}
