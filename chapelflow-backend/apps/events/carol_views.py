@@ -117,7 +117,7 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
     def get_base_queryset(self):
         return CarolProgramme.objects.select_related(
             "event", "event__branch", "event__location",
-        ).prefetch_related("sections", "announcements")
+        ).prefetch_related("sections", "announcements").select_related("live_state")
 
     def get_serializer_class(self):
         if self.action == "public":
