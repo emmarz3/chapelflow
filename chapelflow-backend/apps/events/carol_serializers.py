@@ -11,6 +11,24 @@ from .models import (
 
 
 class CarolProgrammeItemSerializer(serializers.ModelSerializer):
+    def validate(self, attrs):
+        current = self.instance
+        lyrics = attrs.get("lyrics", getattr(current, "lyrics", "")) or ""
+        chorus = attrs.get("chorus", getattr(current, "chorus", "")) or ""
+        audio_url = attrs.get("audio_url", getattr(current, "audio_url", "")) or ""
+        is_published = attrs.get("is_published", getattr(current, "is_published", False))
+        rights_confirmed = attrs.get(
+            "publication_rights_confirmed",
+            getattr(current, "publication_rights_confirmed", False),
+        )
+        if is_published and (lyrics.strip() or chorus.strip() or audio_url.strip()) and not rights_confirmed:
+            raise serializers.ValidationError({
+                "publication_rights_confirmed": (
+                    "Confirm that lyrics and audio are original, public-domain, or appropriately licensed before publishing."
+                )
+            })
+        return attrs
+
     def validate_section(self, section):
         from common.permissions.scoping import user_can_access_branch
         request = self.context.get("request")
@@ -25,7 +43,7 @@ class CarolProgrammeItemSerializer(serializers.ModelSerializer):
         fields = [
             "id", "section", "item_type", "title", "item_number", "performer",
             "scripture_reference", "lyrics", "chorus", "content", "audio_url",
-            "duration_seconds", "sort_order", "is_published",
+            "publication_rights_confirmed", "duration_seconds", "sort_order", "is_published",
         ]
         read_only_fields = ["id"]
 
@@ -234,7 +252,8 @@ class ChristmasResourceSerializer(serializers.ModelSerializer):
         fields = [
             "id", "programme", "resource_type", "title", "summary", "body",
             "scripture_reference", "media_url", "external_url", "upload",
-            "published_on", "sort_order", "is_published", "created_at", "updated_at",
+            "media_permission_confirmed", "published_on", "sort_order", "is_published",
+            "created_at", "updated_at",
         ]
         read_only_fields = ["id", "media_url", "created_at", "updated_at"]
 
@@ -249,6 +268,25 @@ class ChristmasResourceSerializer(serializers.ModelSerializer):
         if request and request.user.is_authenticated and not user_can_access_branch(request.user, programme.event.branch_id):
             raise serializers.ValidationError("You cannot manage resources for this chapel branch.")
         return programme
+
+    def validate(self, attrs):
+        current = self.instance
+        resource_type = attrs.get("resource_type", getattr(current, "resource_type", ""))
+        upload = attrs.get("upload", getattr(current, "upload", None))
+        media_url = attrs.get("media_url", getattr(current, "media_url", "")) or ""
+        is_published = attrs.get("is_published", getattr(current, "is_published", False))
+        permission_confirmed = attrs.get(
+            "media_permission_confirmed",
+            getattr(current, "media_permission_confirmed", False),
+        )
+        has_media = bool(upload or media_url.strip())
+        if is_published and has_media and resource_type in {"AUDIO", "WORSHIP", "VIDEO", "GALLERY"} and not permission_confirmed:
+            raise serializers.ValidationError({
+                "media_permission_confirmed": (
+                    "Confirm publication rights and any required consent for identifiable people before publishing this media."
+                )
+            })
+        return attrs
 
     def validate_upload(self, upload):
         if upload is None:
