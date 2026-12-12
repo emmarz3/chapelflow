@@ -586,6 +586,9 @@ export function CarolProgrammePage() {
       `/carol-programmes/${programme!.id}/attendance-session/`,
       {},
     ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["carol-attendance-report", programme?.id] });
+    },
   });
 
   const sections = useMemo(
@@ -635,6 +638,39 @@ export function CarolProgrammePage() {
 
   function toggleFavourite(id: string) {
     setFavourites((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  }
+
+  function moveLiveItem(direction: -1 | 1) {
+    if (!allItems.length) return;
+    const currentIndex = allItems.findIndex((item) => item.id === liveState?.current_item);
+    const nextIndex = currentIndex < 0
+      ? direction > 0 ? 0 : allItems.length - 1
+      : Math.max(0, Math.min(allItems.length - 1, currentIndex + direction));
+    const nextItem = allItems[nextIndex];
+    if (nextItem) updateLiveState.mutate({ current_item: nextItem.id });
+  }
+
+  function downloadAttendanceRegister() {
+    const report = attendanceReportQuery.data;
+    if (!report?.records.length) return;
+    const rows = [
+      ["Name", "Matric number", "Visitor name", "Check-in time", "Status", "Method"],
+      ...report.records.map((record) => [
+        record.member_name,
+        record.matric_no,
+        record.visitor_name,
+        record.checked_in_at ? new Date(record.checked_in_at).toLocaleString("en-NG") : "",
+        record.status,
+        record.method,
+      ]),
+    ];
+    const csv = "\uFEFF" + rows.map((row) => row.map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "chapelflow-carol-attendance.csv";
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
   async function shareHymn(item: CarolItem) {
@@ -903,7 +939,7 @@ export function CarolProgrammePage() {
             <p className="carol-hero__intro">{programme?.introduction || "Follow the official order of service, read the hymns and stay up to date throughout the University Carol."}</p>
             <div className="carol-hero__facts">
               <span><CalendarDays /> {formatEventDate(programme?.event_start_time)}</span>
-              <span><Clock3 /> {liveState?.is_live ? "Carol is live" : programme?.event_end_time && new Date(programme.event_end_time).getTime() < now ? "Carol completed" : countdownLabel(eventDate, now)}</span>
+              <span><Clock3 /> {settings?.countdown_enabled === false ? "Event date confirmed" : liveState?.is_live ? liveState.is_paused ? "Live programme paused" : "Carol is live" : programme?.event_end_time && new Date(programme.event_end_time).getTime() < now ? countdownLabel(undefined, now) : countdownLabel(eventDate, now)}</span>
               <span><MapPin /> {programme?.venue || "Venue to be announced"}</span>
             </div>
             <div className="carol-hero__actions">
@@ -919,6 +955,11 @@ export function CarolProgrammePage() {
         </div>
         {!online && <p className="carol-offline-banner"><WifiOff /> Offline mode — showing the last saved published programme.</p>}
         {liveState?.is_live && <div className="carol-live-banner"><span className="carol-live-dot" /> LIVE CAROL <span>{liveState.organiser_message || "Follow the programme as it unfolds."}</span></div>}
+      </section>
+
+      <section className="carol-attendance-info" aria-label="Voluntary attendance information">
+        <div><strong>Carol attendance is voluntary</strong><p>Check-in will use the existing ChapelFlow usher QR scanner for this event only. Not attending the Carol does not create an absence or affect regular chapel attendance.</p></div>
+        <span>Public programme access requires no account.</span>
       </section>
 
       {settings?.homepage_banner_enabled !== false && (
@@ -1220,8 +1261,18 @@ export function CarolProgrammePage() {
                   <h3>Live Carol controls</h3>
                   <p>Only mark the programme live when the event has actually started.</p>
                   <label className="carol-field">Current programme item<select value={liveState?.current_item || ""} onChange={(event) => updateLiveState.mutate({ current_item: event.target.value || null })}><option value="">No current item selected</option>{allItems.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
+                  <div className="carol-admin-form__actions">
+                    <button type="button" className="carol-button carol-button--secondary" onClick={() => moveLiveItem(-1)} disabled={!allItems.length}><ChevronLeft/> Previous item</button>
+                    <button type="button" className="carol-button carol-button--secondary" onClick={() => moveLiveItem(1)} disabled={!allItems.length}>Next item <ChevronRight/></button>
+                  </div>
                   <label className="carol-field">Live message<input id="carol-live-message" defaultValue={liveState?.organiser_message || ""} placeholder="A brief update for attendees"/></label>
-                  <div className="carol-admin-form__actions"><button type="button" className="carol-button carol-button--primary" onClick={() => { const message = (document.getElementById("carol-live-message") as HTMLInputElement | null)?.value || ""; updateLiveState.mutate({ is_live: true, organiser_message: message }); }}><Play/> Start / update live</button><button type="button" className="carol-button carol-button--secondary" onClick={() => updateLiveState.mutate({ is_live: false })}><Pause/> End live</button></div>
+                  <div className="carol-admin-form__actions">
+                    <button type="button" className="carol-button carol-button--primary" onClick={() => { const message = (document.getElementById("carol-live-message") as HTMLInputElement | null)?.value || ""; updateLiveState.mutate({ is_live: true, is_paused: false, organiser_message: message }); }}><Play/> Start / update live</button>
+                    {liveState?.is_paused
+                      ? <button type="button" className="carol-button carol-button--secondary" onClick={() => updateLiveState.mutate({ is_paused: false })}><Play/> Resume</button>
+                      : <button type="button" className="carol-button carol-button--secondary" onClick={() => updateLiveState.mutate({ is_paused: true })} disabled={!liveState?.is_live}><Pause/> Pause</button>}
+                    <button type="button" className="carol-button carol-button--secondary" onClick={() => updateLiveState.mutate({ is_live: false, is_paused: false })} disabled={!liveState?.is_live}>End live</button>
+                  </div>
                 </div>
               </div>
               {announcementsQuery.data?.map((announcement) => <article className="carol-admin-announcement" key={announcement.id}><div><strong>{announcement.title}</strong><p>{announcement.body}</p><small>{announcement.is_published ? "Published" : "Draft"}</small></div><button type="button" onClick={() => updateAnnouncement.mutate({ id: announcement.id, payload: { is_published: !announcement.is_published } })}>{announcement.is_published ? "Unpublish" : "Publish"}</button></article>)}
