@@ -774,7 +774,7 @@ export function CarolProgrammePage() {
         record.member_name,
         record.matric_no,
         record.visitor_name,
-        record.checked_in_at ? new Date(record.checked_in_at).toLocaleString("en-NG") : "",
+        record.checked_in_at ? new Date(record.checked_in_at).toLocaleString("en-NG", { timeZone: "Africa/Lagos" }) : "",
         record.status,
         record.method,
       ]),
@@ -1328,7 +1328,7 @@ export function CarolProgrammePage() {
                   <h3>Prayer moderation queue</h3>
                   {(prayerSubmissionsQuery.data || []).map((prayer) => <article className="carol-prayer-moderation" key={prayer.id}><p>{prayer.body}</p><small>{prayer.is_anonymous ? "Anonymous" : prayer.display_name || "Member"} · public consent: {prayer.allow_public ? "Yes" : "No"}</small><div><button type="button" onClick={() => moderatePrayer.mutate({ id: prayer.id, status: "APPROVED" })} disabled={!prayer.allow_public}>Approve for public display</button><button type="button" onClick={() => moderatePrayer.mutate({ id: prayer.id, status: "REJECTED" })}>Reject</button></div></article>)}
                   {!(prayerSubmissionsQuery.data || []).length && <p className="carol-muted">No pending prayer submissions.</p>}
-                  {prayerReportsQuery.data?.map((report) => <article className="carol-prayer-moderation" key={report.id}><p>{report.prayer_body}</p><small>Reported by {report.reporter_name} · {report.reason}{report.details ? ` · ${report.details}` : ""}</small><div><button type="button" onClick={() => { moderatePrayer.mutate({ id: report.prayer_id, status: "REJECTED" }); reviewPrayerReport.mutate({ id: report.id, status: "REVIEWED" }); }}>Remove prayer from public wall</button><button type="button" onClick={() => reviewPrayerReport.mutate({ id: report.id, status: "DISMISSED" })}>Dismiss report</button></div></article>)}
+                  {prayerReportsQuery.data?.map((report) => <article className="carol-prayer-moderation" key={report.id}><p>{report.prayer_body}</p><small>Reported by {report.reporter_name} · {report.reason}{report.details ? ` · ${report.details}` : ""}</small><div><button type="button" onClick={() => moderatePrayer.mutate({ id: report.prayer_id, status: "REJECTED" })}>Remove prayer from public wall</button><button type="button" onClick={() => reviewPrayerReport.mutate({ id: report.id, status: "DISMISSED" })}>Dismiss report</button></div></article>)}
                   {!(prayerReportsQuery.data || []).length && <p className="carol-muted">No open prayer reports.</p>}
                   {reportPrayer.isError && <p className="carol-form-error">{(reportPrayer.error as Error).message}</p>}
                 </div>
@@ -1520,6 +1520,8 @@ export function CarolProgrammePage() {
                     ["decorations_enabled", "Christmas decorations"],
                     ["homepage_banner_enabled", "Homepage Christmas banner"],
                     ["carol_hub_enabled", "Carol Hub"],
+                    ["countdown_enabled", "Event countdown"],
+                    ["event_visibility_enabled", "Public Carol event visibility"],
                     ["countdown_enabled", "Event countdown"],
                     ["event_visibility_enabled", "Public Carol visibility"],
                   ] as const).map(([key, label]) => <label key={key} className="carol-toggle"><span>{label}</span><input type="checkbox" checked={Boolean(settings[key])} onChange={(event) => updateSeasonSettings.mutate({ [key]: event.target.checked })}/></label>)}
