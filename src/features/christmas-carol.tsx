@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import {
@@ -6,7 +6,7 @@ import {
   Clock3, Copy, Download, ExternalLink, Gift, Heart, MapPin, Megaphone, Music2,
   Pause, Play, Radio, Search, Share2, Snowflake, Sparkles, WifiOff, X,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { eventService } from "../services/chapelflow";
 import { useAuth } from "./auth-context";
@@ -18,6 +18,7 @@ const CAROL_PATH = "/christmas/carol";
 const FALLBACK_EVENT_DATE = "2026-12-17T00:00:00+01:00";
 const CACHE_KEY = `chapelflow:carol-programme:${CAROL_SLUG}`;
 const FAVOURITES_KEY = "chapelflow:carol-favourites";
+type WakeLockHandle = { release: () => Promise<void> };
 
 type CarolItem = {
   id: string;
@@ -129,10 +130,46 @@ function formatEventDate(value?: string) {
   }).format(date);
 }
 
-function countdownLabel(value?: string) {
-  const target = new Date(value || FALLBACK_EVENT_DATE).getTime();
-  const remaining = target - Date.now();
-  if (remaining <= 0) return "The Carol is here";
+function useMinuteClock() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return now;
+}
+
+function lagosDateKey(timestamp: number) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date(timestamp));
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function calendarDaysBetween(fromKey: string, toKey: string) {
+  const from = new Date(`${fromKey}T00:00:00+01:00`).getTime();
+  const to = new Date(`${toKey}T00:00:00+01:00`).getTime();
+  return Math.max(0, Math.round((to - from) / 86_400_000));
+}
+
+function countdownLabel(value?: string, now = Date.now()) {
+  if (!value) {
+    const today = lagosDateKey(now);
+    if (today <= "2026-12-17") {
+      const days = calendarDaysBetween(today, "2026-12-17");
+      return days === 0 ? "Carol day" : `${days} ${days === 1 ? "day" : "days"} to go`;
+    }
+    if (today <= "2026-12-25") {
+      const days = calendarDaysBetween(today, "2026-12-25");
+      return days === 0 ? "Christmas Day" : `${days} ${days === 1 ? "day" : "days"} until Christmas`;
+    }
+    return "Merry Christmas";
+  }
+  const target = new Date(value).getTime();
+  const remaining = target - now;
+  if (Number.isNaN(target)) return "Event date to be confirmed";
+  if (remaining <= 0) return "Start time reached";
   const days = Math.floor(remaining / 86_400_000);
   const hours = Math.floor((remaining % 86_400_000) / 3_600_000);
   const minutes = Math.floor((remaining % 3_600_000) / 60_000);
@@ -170,22 +207,24 @@ function escapeXml(value: string) {
 }
 
 export function CarolDashboardCard() {
+  const now = useMinuteClock();
   const settings = useQuery({
     queryKey: ["christmas-mode-settings"],
     queryFn: () => api.get<{ data: ChristmasSettings }>("/christmas/settings/"),
     staleTime: 60_000,
   });
   if (settings.data?.data?.active === false || settings.data?.data?.carol_hub_enabled === false) return null;
+  const postCarol = lagosDateKey(now) > "2026-12-17";
   return (
     <section className="carol-dashboard-card" aria-label="Chrisland University Carol">
       <div className="carol-dashboard-card__ornament" aria-hidden="true"><Snowflake /><Sparkles /></div>
       <div className="carol-dashboard-card__copy">
         <span className="carol-eyebrow">ChapelFlow Christmas Edition</span>
-        <h2>Chrisland University Carol</h2>
-        <p>Your digital Carol programme, hymns, live updates and event information — all in one place.</p>
+        <h2>{postCarol ? "Carol memories & Christmas celebration" : "Chrisland University Carol"}</h2>
+        <p>{postCarol ? "Revisit the digital Carol programme, hymns and event memories, and celebrate the Christmas season." : "Your digital Carol programme, hymns, live updates and event information — all in one place."}</p>
         <div className="carol-dashboard-card__meta">
-          <span><CalendarDays /> Thursday, 17 December 2026</span>
-          <span><Clock3 /> {countdownLabel()}</span>
+          <span><CalendarDays /> {postCarol ? "Christmas Day · 25 December 2026" : "Thursday, 17 December 2026"}</span>
+          <span><Clock3 /> {countdownLabel(undefined, now)}</span>
         </div>
         <Link to={CAROL_PATH} className="carol-button carol-button--light">
           Open Carol programme <ArrowRight />
@@ -219,6 +258,8 @@ export function ChristmasHomeBanner() {
 
 export function CarolProgrammePage() {
   const { user } = useAuth();
+  const now = useMinuteClock();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const canManage = Boolean(user && (user.role === "super_admin" || hasPermission(user, "events:write")));
   const canCreate = Boolean(user && (user.role === "super_admin" || hasPermission(user, "events:write")));
@@ -231,6 +272,8 @@ export function CarolProgrammePage() {
   const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
   const [qrImage, setQrImage] = useState("");
   const [copyState, setCopyState] = useState(false);
+  const [wakeLockActive, setWakeLockActive] = useState(false);
+  const wakeLockRef = useRef<WakeLockHandle | null>(null);
   const [greeting, setGreeting] = useState("Wishing you a Christmas filled with the joy and peace of Christ.");
   const [greetingStyle, setGreetingStyle] = useState("purple");
 
@@ -254,6 +297,10 @@ export function CarolProgrammePage() {
   useEffect(() => {
     try { localStorage.setItem(FAVOURITES_KEY, JSON.stringify(favourites)); } catch { /* Storage is optional. */ }
   }, [favourites]);
+
+  useEffect(() => () => {
+    void wakeLockRef.current?.release().catch(() => undefined);
+  }, []);
 
   const settingsQuery = useQuery({
     queryKey: ["christmas-mode-settings"],
@@ -421,14 +468,59 @@ export function CarolProgrammePage() {
   }, [activeItemId, allItems]);
 
   const activeItem = allItems.find((item) => item.id === activeItemId) || allItems[0];
-  const eventDate = programme?.event_start_time || FALLBACK_EVENT_DATE;
+  const eventDate = programme?.event_start_time;
   const publicAnnouncements = programme?.announcements || [];
   const liveState = programme?.live_state;
   const settings = settingsQuery.data?.data;
+
+  useEffect(() => {
+    const requested = searchParams.get("item");
+    if (requested && allItems.some((item) => item.id === requested)) {
+      setActiveItemId(requested);
+      setFollowAlong(true);
+    }
+  }, [searchParams, allItems]);
+
+  useEffect(() => {
+    if (liveState?.is_live && liveState.current_item) {
+      setActiveItemId(liveState.current_item);
+    }
+  }, [liveState?.is_live, liveState?.current_item]);
   const eventUrl = typeof window !== "undefined" ? `${window.location.origin}${CAROL_PATH}` : CAROL_PATH;
 
   function toggleFavourite(id: string) {
     setFavourites((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  }
+
+  async function shareHymn(item: CarolItem) {
+    const url = `${eventUrl}?item=${encodeURIComponent(item.id)}`;
+    try {
+      if (navigator.share) await navigator.share({ title: item.title, text: "Follow this hymn in the official ChapelFlow Carol programme.", url });
+      else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+        setCopyState(true);
+        window.setTimeout(() => setCopyState(false), 1800);
+      }
+    } catch {
+      // Native sharing may be dismissed by the visitor.
+    }
+  }
+
+  async function toggleKeepAwake() {
+    if (wakeLockRef.current) {
+      await wakeLockRef.current.release().catch(() => undefined);
+      wakeLockRef.current = null;
+      setWakeLockActive(false);
+      return;
+    }
+    const wakeLockApi = (navigator as Navigator & { wakeLock?: { request: (type: "screen") => Promise<WakeLockHandle> } }).wakeLock;
+    if (!wakeLockApi) return;
+    try {
+      wakeLockRef.current = await wakeLockApi.request("screen");
+      setWakeLockActive(true);
+    } catch {
+      setWakeLockActive(false);
+    }
   }
 
   async function shareProgramme() {
@@ -537,7 +629,7 @@ export function CarolProgrammePage() {
             <p className="carol-hero__intro">{programme?.introduction || "Follow the official order of service, read the hymns and stay up to date throughout the University Carol."}</p>
             <div className="carol-hero__facts">
               <span><CalendarDays /> {formatEventDate(programme?.event_start_time)}</span>
-              <span><Clock3 /> {countdownLabel(eventDate)}</span>
+              <span><Clock3 /> {liveState?.is_live ? "Carol is live" : programme?.event_end_time && new Date(programme.event_end_time).getTime() < now ? "Carol completed" : countdownLabel(eventDate, now)}</span>
               <span><MapPin /> {programme?.venue || "Venue to be announced"}</span>
             </div>
             <div className="carol-hero__actions">
@@ -602,7 +694,7 @@ export function CarolProgrammePage() {
                     {activeItem.content && <p>{activeItem.content}</p>}
                     {!activeItem.lyrics && !activeItem.content && <p>Follow the live programme and the organiser's direction for this item.</p>}
                   </div>
-                  <div className="carol-reading-controls"><button onClick={() => setFontSize((size) => Math.max(16, size - 1))} type="button">A−</button><span>{fontSize}px</span><button onClick={() => setFontSize((size) => Math.min(28, size + 1))} type="button">A+</button></div>
+                  <div className="carol-reading-controls"><button onClick={() => setFontSize((size) => Math.max(16, size - 1))} type="button">A−</button><span>{fontSize}px</span><button onClick={() => setFontSize((size) => Math.min(28, size + 1))} type="button">A+</button><button onClick={toggleKeepAwake} type="button">{wakeLockActive ? "Screen awake" : "Keep screen awake"}</button></div>
                   <div className="carol-follow-card__actions">
                     <button type="button" className="carol-button carol-button--secondary" onClick={() => { const index = allItems.findIndex((item) => item.id === activeItem.id); setActiveItemId(allItems[Math.max(0, index - 1)]?.id || activeItem.id); }}><ChevronLeft /> Previous</button>
                     <button type="button" className="carol-button carol-button--primary" onClick={() => { const index = allItems.findIndex((item) => item.id === activeItem.id); setActiveItemId(allItems[Math.min(allItems.length - 1, index + 1)]?.id || activeItem.id); }}>Next <ChevronRight /></button>
@@ -625,6 +717,7 @@ export function CarolProgrammePage() {
                             <span className="carol-hymn-card__copy"><strong>{item.title}</strong><small>{item.item_type.replaceAll("_", " ").toLowerCase()}{item.performer ? ` · ${item.performer}` : ""}{item.scripture_reference ? ` · ${item.scripture_reference}` : ""}</small></span>
                             <ArrowRight />
                           </button>
+                          <button type="button" className="carol-favourite" aria-label={`Share ${item.title}`} onClick={() => shareHymn(item)}><Share2/></button>
                           <button type="button" className={`carol-favourite ${favourites.includes(item.id) ? "is-active" : ""}`} aria-label={favourites.includes(item.id) ? "Remove from favourites" : "Add to favourites"} onClick={() => toggleFavourite(item.id)}><Heart fill={favourites.includes(item.id) ? "currentColor" : "none"}/></button>
                         </article>
                       ))}
@@ -719,11 +812,11 @@ export function CarolProgrammePage() {
                 <h3>Published and draft content</h3>
                 {sectionsQuery.isPending ? <p>Loading sections…</p> : sections.map((section) => (
                   <article className="carol-admin-section" key={section.id}>
-                    <div className="carol-admin-section__heading"><strong>{section.title}</strong><div><button type="button" onClick={() => updateSection.mutate({ id: section.id, payload: { is_published: !section.is_published } })}>{section.is_published ? "Unpublish section" : "Publish section"}</button><button type="button" onClick={() => deleteSection.mutate(section.id)} aria-label={`Delete ${section.title}`}>Delete</button></div></div>
+                    <div className="carol-admin-section__heading"><strong>{section.title}</strong><div><button type="button" onClick={() => { const title = window.prompt("Section title", section.title); if (title?.trim()) updateSection.mutate({ id: section.id, payload: { title: title.trim() } }); }}>Edit title</button><button type="button" onClick={() => { const order = window.prompt("Display order", String(section.sort_order || 0)); if (order !== null && Number.isFinite(Number(order))) updateSection.mutate({ id: section.id, payload: { sort_order: Number(order) } }); }}>Reorder</button><button type="button" onClick={() => updateSection.mutate({ id: section.id, payload: { is_published: !section.is_published } })}>{section.is_published ? "Unpublish section" : "Publish section"}</button><button type="button" onClick={() => deleteSection.mutate(section.id)} aria-label={`Delete ${section.title}`}>Delete</button></div></div>
                     {(section.items || []).map((item) => (
                       <div className="carol-admin-item" key={item.id}>
                         <div><strong>{item.title}</strong><small>{item.item_type} · {item.is_published ? "Published" : "Draft"}</small></div>
-                        <div><button type="button" onClick={() => updateItem.mutate({ id: item.id, payload: { is_published: !item.is_published } })}>{item.is_published ? "Unpublish" : "Publish"}</button><button type="button" onClick={() => { const nextTitle = window.prompt("Update item title", item.title); if (nextTitle?.trim()) updateItem.mutate({ id: item.id, payload: { title: nextTitle.trim() } }); }}>Edit title</button><button type="button" onClick={() => deleteItem.mutate(item.id)}>Delete</button></div>
+                        <div><button type="button" onClick={() => updateItem.mutate({ id: item.id, payload: { is_published: !item.is_published } })}>{item.is_published ? "Unpublish" : "Publish"}</button><button type="button" onClick={() => { const nextTitle = window.prompt("Update item title", item.title); if (nextTitle?.trim()) updateItem.mutate({ id: item.id, payload: { title: nextTitle.trim() } }); }}>Edit title</button><button type="button" onClick={() => { const lyrics = window.prompt("Edit lyrics or verses", item.lyrics || ""); if (lyrics !== null) updateItem.mutate({ id: item.id, payload: { lyrics } }); }}>Edit lyrics</button><button type="button" onClick={() => { const chorus = window.prompt("Edit chorus", item.chorus || ""); if (chorus !== null) updateItem.mutate({ id: item.id, payload: { chorus } }); }}>Edit chorus</button><button type="button" onClick={() => { const order = window.prompt("Display order", String(item.sort_order || 0)); if (order !== null && Number.isFinite(Number(order))) updateItem.mutate({ id: item.id, payload: { sort_order: Number(order) } }); }}>Reorder</button><button type="button" onClick={() => deleteItem.mutate(item.id)}>Delete</button></div>
                       </div>
                     ))}
                   </article>
@@ -761,6 +854,10 @@ export function CarolProgrammePage() {
                 <div className="carol-admin-settings">
                   <h3>Christmas Mode controls</h3>
                   <p>Seasonal settings are managed centrally and apply across ChapelFlow.</p>
+                  <div className="carol-admin-settings__dates">
+                    <label className="carol-field">Season start date<input type="date" value={settings.start_date || ""} onChange={(event) => updateSeasonSettings.mutate({ start_date: event.target.value || null })}/></label>
+                    <label className="carol-field">Season end date<input type="date" value={settings.end_date || ""} onChange={(event) => updateSeasonSettings.mutate({ end_date: event.target.value || null })}/></label>
+                  </div>
                   {([
                     ["enabled", "Christmas Mode"],
                     ["snow_enabled", "Snow animation"],
