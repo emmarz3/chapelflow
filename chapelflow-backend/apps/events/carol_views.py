@@ -7,7 +7,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.attendance.models import AttendanceSession, AttendanceSessionState
+from apps.attendance.models import AttendanceSession
 from common.constants.attendance import AttendanceRequirement
 from common.constants.roles import PermissionCodes, Roles
 from common.permissions.rbac import HasRolePermission, user_has_completed_required_mfa
@@ -48,7 +48,7 @@ def _set_event_optional(event):
         event_schedule__occurrence_start__gte=timezone.now(),
     )
     unsafe = sessions.filter(attendance_requirement=AttendanceRequirement.REQUIRED).filter(
-        Q(records__isnull=False) | Q(is_open=False) | ~Q(state=AttendanceSessionState.OPEN)
+        Q(records__isnull=False) | Q(is_open=False)
     ).distinct()
     if unsafe.exists():
         raise ValueError(
@@ -176,11 +176,10 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
                     window_opens_at=now,
                     window_closes_at=schedule.occurrence_end,
                     is_open=True,
-                    state=AttendanceSessionState.OPEN,
                 )
             else:
                 if session.attendance_requirement == AttendanceRequirement.REQUIRED:
-                    if session.records.exists() or not session.is_open or session.state == AttendanceSessionState.CLOSED:
+                    if session.records.exists() or not session.is_open:
                         return error_response(
                             "A historical or compulsory attendance session already exists for this Carol occurrence. "
                             "Do not reuse it; ask Chapel administration to create a new event occurrence.",
@@ -188,7 +187,7 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
                         )
                     session.attendance_requirement = AttendanceRequirement.OPTIONAL
                     session.save(update_fields=["attendance_requirement"])
-                if not session.is_open or session.state != AttendanceSessionState.OPEN:
+                if not session.is_open:
                     return error_response("The existing Carol attendance session is paused or closed and cannot be reopened. Create a new event occurrence if another session is required.", status=409)
 
         return success_response(
