@@ -268,11 +268,13 @@ class ChristmasPrayerPublicSerializer(serializers.ModelSerializer):
 
 
 class ChristmasPrayerSubmissionSerializer(serializers.ModelSerializer):
+    report_count = serializers.IntegerField(source="reports.count", read_only=True)
+
     class Meta:
         model = ChristmasPrayerSubmission
         fields = [
             "id", "display_name", "body", "is_anonymous", "allow_public",
-            "status", "moderation_note", "created_at", "reviewed_at",
+            "status", "moderation_note", "created_at", "reviewed_at", "report_count",
         ]
         read_only_fields = ["id", "status", "moderation_note", "created_at", "reviewed_at"]
 
