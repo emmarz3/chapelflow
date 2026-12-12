@@ -220,6 +220,26 @@ class TestCarolProgramme:
         assert monthly.data["data"]["voluntary_session_count"] == 1
         assert monthly.data["data"]["sunday_absentees"] == []
 
+    def test_legacy_published_programme_is_hidden_until_it_is_approved(self, api_client, branch_a, carol_admin):
+        from apps.events.models import CarolProgramme
+
+        event, _ = self._event(branch_a)
+        api_client.force_authenticate(user=carol_admin)
+        created = api_client.post("/api/v1/carol-programmes/", {
+            "event": str(event.id),
+            "slug": "legacy-carol-approval-test",
+            "title": "Legacy Published Carol",
+            "is_published": False,
+        }, format="json")
+        assert created.status_code == 201
+        programme = CarolProgramme.objects.get(event=event)
+
+        # Simulate a record from before the approval workflow existed.
+        programme.is_published = True
+        programme.save(update_fields=["is_published", "updated_at"])
+        public = api_client.get("/api/v1/carol-programmes/public/legacy-carol-approval-test/")
+        assert public.status_code == 404
+
     def test_unpublished_announcement_does_not_appear_publicly(self, api_client, branch_a, carol_admin):
         from apps.events.models import CarolAnnouncement, CarolProgramme
 
