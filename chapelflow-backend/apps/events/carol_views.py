@@ -506,11 +506,11 @@ class ChristmasResourceViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("You cannot manage resources for this Carol programme.")
         upload = serializer.validated_data.get("upload")
-        if upload is not None:
+        if upload is not None or serializer.validated_data.get("media_url"):
             from common.permissions.media import user_has_media_management_access
             if not user_has_media_management_access(self.request.user):
                 raise PermissionDenied("Only the authorised Media Unit or Chapel media managers can attach public media.")
-            if upload.branch_id and upload.branch_id != programme.event.branch_id:
+            if upload is not None and upload.branch_id and upload.branch_id != programme.event.branch_id:
                 raise PermissionDenied("The selected media belongs to a different chapel branch.")
         serializer.save(created_by=self.request.user)
 
@@ -520,11 +520,11 @@ class ChristmasResourceViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("You cannot manage this Carol programme resource.")
         upload = serializer.validated_data.get("upload")
-        if upload is not None:
+        if upload is not None or serializer.validated_data.get("media_url"):
             from common.permissions.media import user_has_media_management_access
             if not user_has_media_management_access(self.request.user):
                 raise PermissionDenied("Only the authorised Media Unit or Chapel media managers can attach public media.")
-            if upload.branch_id and upload.branch_id != resource.programme.event.branch_id:
+            if upload is not None and upload.branch_id and upload.branch_id != resource.programme.event.branch_id:
                 raise PermissionDenied("The selected media belongs to a different chapel branch.")
         serializer.save()
 
