@@ -132,17 +132,28 @@ class CarolProgrammePublicSerializer(serializers.ModelSerializer):
 
 class CarolProgrammeWriteSerializer(serializers.ModelSerializer):
     event = serializers.PrimaryKeyRelatedField(queryset=Event.objects.all())
+    event_id = serializers.CharField(source="event.id", read_only=True)
+    event_title = serializers.CharField(source="event.title", read_only=True)
+    event_start_time = serializers.DateTimeField(source="event.start_time", read_only=True)
+    event_end_time = serializers.DateTimeField(source="event.end_time", read_only=True)
     event_branch_id = serializers.CharField(source="event.branch_id", read_only=True)
     event_schedules = serializers.SerializerMethodField()
+    venue = serializers.SerializerMethodField()
+    live_state = serializers.SerializerMethodField()
 
     class Meta:
         model = CarolProgramme
         fields = [
             "id", "event", "slug", "title", "subtitle", "introduction",
             "theme", "livestream_url", "is_published", "is_approved", "approved_at",
-            "event_branch_id", "event_schedules",
+            "event_id", "event_title", "event_start_time", "event_end_time",
+            "event_branch_id", "event_schedules", "venue", "live_state",
         ]
-        read_only_fields = ["id", "is_approved", "approved_at", "event_branch_id", "event_schedules"]
+        read_only_fields = [
+            "id", "is_approved", "approved_at", "event_id", "event_title",
+            "event_start_time", "event_end_time", "event_branch_id",
+            "event_schedules", "venue", "live_state",
+        ]
 
     def get_event_schedules(self, programme):
         return [
@@ -154,6 +165,30 @@ class CarolProgrammeWriteSerializer(serializers.ModelSerializer):
             }
             for schedule in programme.event.schedules.order_by("occurrence_start")
         ]
+
+    def get_venue(self, programme):
+        location = programme.event.location
+        return location.name if location else "Venue to be announced"
+
+    def get_live_state(self, programme):
+        state = getattr(programme, "live_state", None)
+        if state is None:
+            return {
+                "is_live": False,
+                "is_paused": False,
+                "current_item": None,
+                "organiser_message": "",
+                "started_at": None,
+                "ended_at": None,
+            }
+        return {
+            "is_live": state.is_live,
+            "is_paused": state.is_paused,
+            "current_item": str(state.current_item_id) if state.current_item_id else None,
+            "organiser_message": state.organiser_message,
+            "started_at": state.started_at,
+            "ended_at": state.ended_at,
+        }
 
     def validate_event(self, event):
         from common.permissions.scoping import user_can_access_branch
