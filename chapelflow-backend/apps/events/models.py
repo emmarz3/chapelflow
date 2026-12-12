@@ -161,6 +161,12 @@ class CarolProgramme(models.Model):
     theme = models.CharField(max_length=160, blank=True)
     livestream_url = models.URLField(max_length=1000, blank=True)
     is_published = models.BooleanField(default=False, db_index=True)
+    is_approved = models.BooleanField(default=False, db_index=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="approved_carol_programmes",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
         related_name="created_carol_programmes",
