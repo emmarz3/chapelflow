@@ -204,6 +204,7 @@ body.cf-intro-active {
   .cf-intro__hanging-ornament--left{left:17%;height:42px}
   .cf-intro__hanging-ornament--right{right:17%;height:34px}
   .cf-intro__snowflake{opacity:.42}
+  .cf-intro__snowflake:nth-child(n+17){display:none}
 }
 @media(prefers-reduced-motion:reduce){
   .cf-intro__snowflake{animation:none!important;top:6vh}
