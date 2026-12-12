@@ -9,7 +9,8 @@ import {
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { eventService } from "../services/chapelflow";
-import { hasPermission, useAuth } from "./auth-context";
+import { useAuth } from "./auth-context";
+import { hasPermission } from "../lib/permissions";
 import "./christmas-carol.css";
 
 const CAROL_SLUG = "chrisland-university-carol-2026";
@@ -67,6 +68,7 @@ type CarolProgramme = {
     ended_at?: string | null;
   };
 };
+type CarolAnnouncementItem = { id: string; title: string; body: string; priority: string; published_at?: string };
 type ChristmasSettings = {
   enabled: boolean;
   active?: boolean;
@@ -301,7 +303,7 @@ export function CarolProgrammePage() {
   });
   const announcementsQuery = useQuery({
     queryKey: ["carol-announcements-admin", programme?.id],
-    queryFn: async () => extractList<CarolProgramme["announcements"] extends (infer T)[] | undefined ? T : never>(
+    queryFn: async () => extractList<CarolAnnouncementItem>(
       await api.get(`/carol-announcements/?programme=${encodeURIComponent(programme!.id)}&page=1&page_size=100`),
     ),
     enabled: canManage && Boolean(programme?.id),
@@ -453,7 +455,7 @@ export function CarolProgrammePage() {
     anchor.href = url;
     anchor.download = "chapelflow-christmas-greeting.svg";
     anchor.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
   function onCreateProgramme(event: FormEvent<HTMLFormElement>) {
