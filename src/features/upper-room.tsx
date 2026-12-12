@@ -6,6 +6,7 @@ import { useSearchParams } from "react-router-dom";
 import { Button, EmptyState, ErrorState, LoadingState, useToast } from "../components/ui";
 import { upperRoomService, type UpperRoomPost } from "../services/chapelflow";
 import { useAuth } from "./auth-context";
+import { ChristmasUpperRoomCollection } from "./christmas-carol";
 import { ReportContentButton } from "./moderation";
 import { prepareSocialMedia } from "../lib/media-compress";
 import { getRecentUpperRoomPosts, saveRecentUpperRoomPost } from "../lib/upper-room-media-cache";
@@ -204,6 +205,7 @@ export function UpperRoomPage() {
       <div className="upper-room__layout">
         <main className="upper-room__main">
           <section className="upper-room__stories" aria-label="Upper Room stories"><label className="upper-room__story"><span className="upper-room__story-ring"><span><ImagePlus /></span></span><small>Add story</small><input type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime,video/webm" hidden onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; const invalid = mediaFileError(file); if (invalid) toast(invalid, "error"); else setStoryFile(file); event.target.value = ""; }} /></label>{stories.data?.items.map((story, index) => <button type="button" key={story.id} className="upper-room__story" onClick={() => setActiveStory(story)}><span className={`upper-room__story-ring upper-room__story-ring--${index % 3}`}><span>{initials(story.authorName)}</span></span><small>{story.authorName.split(" ")[0]}</small></button>)}</section>
+          <ChristmasUpperRoomCollection />
           {stories.isError && <p role="alert">Stories could not be loaded. <button type="button" onClick={() => void stories.refetch()}>Try again</button></p>}
           {storyFile && <section className="panel"><p>Share {storyFile.name} as a 24-hour story?</p>{user?.role === "super_admin" && <label>Branch <select value={selectedBranch} onChange={(event) => setSelectedBranch(event.target.value)}><option value="">Select branch</option>{feed.data?.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>}{publishStory.isPending && <p role="status">Uploading your story… Keep this page open; mobile video uploads can take a minute.</p>}<Button loading={publishStory.isPending} disabled={publishStory.isPending || (user?.role === "super_admin" && !selectedBranch)} onClick={() => publishStory.mutate()}>Post story</Button><Button variant="ghost" disabled={publishStory.isPending} onClick={() => setStoryFile(null)}>Cancel</Button></section>}
           {activeStory && <section className="upper-room__story-view panel" role="dialog" aria-label="Story"><Button variant="ghost" onClick={() => setActiveStory(null)}>Close story</Button><h2>{activeStory.authorName}</h2>{activeStory.media[0]?.mediaType === "VIDEO" ? <video controls playsInline src={activeStory.media[0].url} /> : <img src={activeStory.media[0]?.url} alt={`Story by ${activeStory.authorName}`} />}</section>}
