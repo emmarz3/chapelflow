@@ -532,7 +532,7 @@ class ChristmasResourceViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         return super().get_permissions()
 
     def get_base_queryset(self):
-        return ChristmasResource.objects.select_related("programme", "programme__event", "programme__event__branch")
+        return ChristmasResource.objects.select_related("programme", "programme__event", "programme__event__branch", "upload")
 
     @action(detail=False, methods=["get"], url_path="public")
     def public(self, request):
@@ -541,7 +541,7 @@ class ChristmasResourceViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             programme__is_published=True,
             programme__event__is_public=True,
             programme__event__branch__is_active=True,
-        ).select_related("programme").order_by("sort_order", "-published_on", "created_at")
+        ).select_related("programme", "upload").order_by("sort_order", "-published_on", "created_at")
         programme_id = request.query_params.get("programme")
         if programme_id:
             queryset = queryset.filter(programme_id=programme_id)
