@@ -338,6 +338,8 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         current_item = serializer.validated_data.get("current_item")
         if current_item and current_item.section.programme_id != programme.id:
             return error_response("The selected programme item belongs to another event.", status=400)
+        if current_item and (not current_item.is_published or not current_item.section.is_published):
+            return error_response("Only published programme content can be selected for Live Carol.", status=400)
         state, _ = CarolLiveState.objects.get_or_create(programme=programme)
         was_live = state.is_live
         updates = serializer.validated_data
