@@ -289,6 +289,39 @@ export function ChristmasHomeBanner() {
   );
 }
 
+export function ChristmasUpperRoomCollection() {
+  const resources = useQuery({
+    queryKey: ["christmas-upper-room-collection"],
+    queryFn: async () => extractList<CarolResource>(await api.get("/christmas-resources/public/")),
+    staleTime: 5 * 60_000,
+    refetchInterval: 5 * 60_000,
+  });
+  const items = resources.data || [];
+  if (!items.length) return null;
+  return (
+    <section className="carol-upper-room-collection" aria-label="Christmas Upper Room collection">
+      <div className="carol-upper-room-collection__heading">
+        <div><span>CHAPELFLOW CHRISTMAS EDITION</span><h2>Christmas worship & reflection</h2><p>Approved devotionals, scripture readings, sermons and Carol recordings, curated by the Chapel Media Unit.</p></div>
+        <Link to="/christmas/carol" className="carol-text-link">Open Carol Hub <ArrowRight/></Link>
+      </div>
+      <div className="carol-upper-room-collection__grid">
+        {items.slice(0, 6).map((resource) => (
+          <article className="carol-upper-room-resource" key={resource.id}>
+            <span>{resource.resource_type.replaceAll("_", " ")}</span>
+            <strong>{resource.title}</strong>
+            {resource.scripture_reference && <small>{resource.scripture_reference}</small>}
+            {resource.summary && <p>{resource.summary}</p>}
+            {resource.body && <details><summary>Read reflection</summary><p>{resource.body}</p></details>}
+            {resource.media_url && ["AUDIO", "WORSHIP"].includes(resource.resource_type) && /\\.(mp3|m4a|wav|ogg)(?:$|\\?)/i.test(resource.media_url) && <audio controls preload="none" src={resource.media_url}/>}
+            {resource.media_url && resource.resource_type === "VIDEO" && safeEmbedUrl(resource.media_url) && <iframe src={safeEmbedUrl(resource.media_url)} title={resource.title} loading="lazy" allowFullScreen/>}
+            {resource.media_url && <a href={resource.media_url} target="_blank" rel="noreferrer">Open resource <ExternalLink/></a>}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function CarolProgrammePage() {
   const { user } = useAuth();
   const now = useMinuteClock();
