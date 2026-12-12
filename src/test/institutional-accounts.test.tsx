@@ -104,10 +104,10 @@ describe("institutional account provisioning", () => {
     await waitFor(() => expect(vi.mocked(institutionalAccountService.remove).mock.calls[0]?.[0]).toBe("leader-1"));
   });
 
-  it("shows the seven-account Attendance Usher capacity and blocks creation when full", async () => {
+  it("shows the twelve-account Attendance Usher capacity and blocks creation when full", async () => {
     const user = userEvent.setup();
     vi.mocked(institutionalAccountService.list).mockResolvedValue({
-      data: Array.from({ length: 7 }, (_, index) => ({
+      data: Array.from({ length: 12 }, (_, index) => ({
         id: `usher-${index + 1}`,
         first_name: "Usher",
         last_name: String(index + 1),
@@ -122,7 +122,7 @@ describe("institutional account provisioning", () => {
     await user.selectOptions(screen.getByLabelText("Role"), "ATTENDANCE_USHER");
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Active Attendance Usher accounts: 7 of 7. The active account limit has been reached.",
+      "Active Attendance Usher accounts: 12 of 12. The active account limit has been reached.",
     );
     expect(screen.getByRole("button", { name: "Create securely" })).toBeDisabled();
   });
