@@ -284,7 +284,7 @@ class ChristmasResourceSerializer(serializers.ModelSerializer):
             getattr(current, "media_permission_confirmed", False),
         )
         has_media = bool(upload or media_url.strip())
-        if is_published and has_media and resource_type in {"AUDIO", "WORSHIP", "VIDEO", "GALLERY"} and not permission_confirmed:
+        if is_published and has_media and not permission_confirmed:
             raise serializers.ValidationError({
                 "media_permission_confirmed": (
                     "Confirm publication rights and any required consent for identifiable people before publishing this media."
