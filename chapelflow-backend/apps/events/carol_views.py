@@ -45,28 +45,12 @@ def _can_manage_programme(user, programme, permission=PermissionCodes.EVENTS_UPD
 
 
 def _notify_carol_announcement(announcement):
-    """Fan out a published Carol announcement through ChapelFlow's existing preferences and delivery queue."""
-    from django.contrib.auth import get_user_model
-    from apps.notifications.models import NotificationCategory, NotificationChannel
-    from apps.notifications.preferences import queue_notification
+    """Queue the branch-scoped notification fan-out after the publish transaction commits."""
+    from .tasks import notify_carol_announcement
 
-    User = get_user_model()
-    recipients = User.objects.filter(
-        branch_id=announcement.programme.event.branch_id,
-        is_active=True,
-    ).only("id")
-    published_version = announcement.published_at.isoformat() if announcement.published_at else "published"
-    for recipient in recipients.iterator():
-        queue_notification(
-            recipient=recipient,
-            category=NotificationCategory.EVENT,
-            channel=NotificationChannel.IN_APP,
-            title=announcement.title,
-            body=announcement.body,
-            href="/christmas/carol",
-            idempotency_key=f"carol-announcement:{announcement.id}:{published_version}:{recipient.id}:IN_APP",
-        )
-
+    transaction.on_commit(
+        lambda announcement_id=str(announcement.id): notify_carol_announcement.delay(announcement_id)
+    )
 
 def _invalidate_programme_approval(programme):
     """Any post-approval programme edit returns the full public booklet to draft."""
@@ -740,6 +724,7 @@ class ChristmasPrayerSubmissionViewSet(BranchScopedQuerysetMixin, StandardModelV
 
 
 class ChristmasPrayerReportViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
+    http_method_names = ["get", "patch", "head", "options"]
     serializer_class = ChristmasPrayerReportSerializer
     permission_classes = [HasRolePermission]
     branch_field_lookup = "prayer__branch"
