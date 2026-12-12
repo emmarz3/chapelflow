@@ -45,7 +45,6 @@ class TestCarolProgramme:
         event = Event.objects.create(
             branch=branch_a,
             title="Chrisland University Carol",
-            description="University Carol",
             start_time=start,
             end_time=start + dt.timedelta(hours=3),
             is_public=True,
@@ -55,7 +54,6 @@ class TestCarolProgramme:
         return event, schedule
 
     def test_published_hymnbook_is_public_and_attendance_is_optional(self, api_client, branch_a, carol_admin):
-        from apps.events.models import AttendanceSession if False else Event
         from apps.events.models import CarolProgramme, CarolProgrammeItem, CarolSection
         from apps.attendance.models import AttendanceSession
         from common.constants.attendance import AttendanceRequirement
