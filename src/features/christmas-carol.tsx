@@ -662,6 +662,10 @@ export function CarolProgrammePage() {
     [canManage, sectionsQuery.data, programme?.sections],
   );
   const allItems = useMemo(() => sections.flatMap((section) => section.items || []), [sections]);
+  const liveItems = useMemo(
+    () => sections.filter((section) => section.is_published).flatMap((section) => (section.items || []).filter((item) => item.is_published)),
+    [sections],
+  );
   const filteredSections = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return sections;
@@ -681,9 +685,9 @@ export function CarolProgrammePage() {
 
   const activeItem = allItems.find((item) => item.id === activeItemId) || allItems[0];
   const liveState = programme?.live_state;
-  const liveCurrentIndex = allItems.findIndex((item) => item.id === liveState?.current_item);
-  const liveCurrentItem = liveCurrentIndex >= 0 ? allItems[liveCurrentIndex] : undefined;
-  const liveNextItem = liveCurrentIndex >= 0 ? allItems[liveCurrentIndex + 1] : allItems[0];
+  const liveCurrentIndex = liveItems.findIndex((item) => item.id === liveState?.current_item);
+  const liveCurrentItem = liveCurrentIndex >= 0 ? liveItems[liveCurrentIndex] : undefined;
+  const liveNextItem = liveCurrentIndex >= 0 ? liveItems[liveCurrentIndex + 1] : liveItems[0];
   const eventDate = programme?.event_start_time;
   const publicAnnouncements = programme?.announcements || [];
   const carolResources = canManage ? adminResourcesQuery.data || [] : publicResourcesQuery.data || [];
@@ -716,12 +720,12 @@ export function CarolProgrammePage() {
   }
 
   function moveLiveItem(direction: -1 | 1) {
-    if (!allItems.length) return;
-    const currentIndex = allItems.findIndex((item) => item.id === liveState?.current_item);
+    if (!liveItems.length) return;
+    const currentIndex = liveItems.findIndex((item) => item.id === liveState?.current_item);
     const nextIndex = currentIndex < 0
-      ? direction > 0 ? 0 : allItems.length - 1
-      : Math.max(0, Math.min(allItems.length - 1, currentIndex + direction));
-    const nextItem = allItems[nextIndex];
+      ? direction > 0 ? 0 : liveItems.length - 1
+      : Math.max(0, Math.min(liveItems.length - 1, currentIndex + direction));
+    const nextItem = liveItems[nextIndex];
     if (nextItem) updateLiveState.mutate({ current_item: nextItem.id });
   }
 
@@ -1438,10 +1442,10 @@ export function CarolProgrammePage() {
                 <div className="carol-admin-form">
                   <h3>Live Carol controls</h3>
                   <p>Only mark the programme live when the event has actually started.</p>
-                  <label className="carol-field">Current programme item<select value={liveState?.current_item || ""} onChange={(event) => updateLiveState.mutate({ current_item: event.target.value || null })}><option value="">No current item selected</option>{allItems.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
+                  <label className="carol-field">Current programme item<select value={liveState?.current_item || ""} onChange={(event) => updateLiveState.mutate({ current_item: event.target.value || null })}><option value="">No current item selected</option>{liveItems.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
                   <div className="carol-admin-form__actions">
-                    <button type="button" className="carol-button carol-button--secondary" onClick={() => moveLiveItem(-1)} disabled={!allItems.length}><ChevronLeft/> Previous item</button>
-                    <button type="button" className="carol-button carol-button--secondary" onClick={() => moveLiveItem(1)} disabled={!allItems.length}>Next item <ChevronRight/></button>
+                    <button type="button" className="carol-button carol-button--secondary" onClick={() => moveLiveItem(-1)} disabled={!liveItems.length}><ChevronLeft/> Previous item</button>
+                    <button type="button" className="carol-button carol-button--secondary" onClick={() => moveLiveItem(1)} disabled={!liveItems.length}>Next item <ChevronRight/></button>
                   </div>
                   <label className="carol-field">Live message<input id="carol-live-message" defaultValue={liveState?.organiser_message || ""} placeholder="A brief update for attendees"/></label>
                   <div className="carol-admin-form__actions">
