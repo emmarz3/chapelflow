@@ -146,9 +146,7 @@ class TestCarolProgramme:
             ChristmasOutreachInitiative,
             ChristmasPrayerSubmission,
             ChristmasResource,
-            Event,
         )
-        from common.constants.attendance import AttendanceRequirement
 
         event, _ = self._event(branch_a)
         api_client.force_authenticate(user=carol_admin)
