@@ -54,6 +54,7 @@ type CarolProgramme = {
   is_published?: boolean;
   event?: string;
   event_title?: string;
+  event_id?: string;
   event_start_time?: string;
   event_end_time?: string;
   event_branch_id?: string;
@@ -63,6 +64,7 @@ type CarolProgramme = {
   announcements?: { id: string; title: string; body: string; priority: string; published_at?: string }[];
   live_state?: {
     is_live: boolean;
+    is_paused: boolean;
     current_item: string | null;
     organiser_message: string;
     started_at?: string | null;
@@ -72,9 +74,20 @@ type CarolProgramme = {
 type CarolAnnouncementItem = { id: string; title: string; body: string; priority: string; is_published: boolean; published_at?: string };
 type CarolResource = { id: string; programme: string; resource_type: string; title: string; summary?: string; body?: string; scripture_reference?: string; media_url?: string; published_on?: string; sort_order?: number; is_published: boolean };
 type ChristmasOutreach = { id: string; branch: string; title: string; summary?: string; details?: string; location?: string; start_date?: string; end_date?: string; contact_name?: string; contact_email?: string; contact_phone?: string; participation_url?: string; is_published: boolean };
-type ChristmasPrayer = { id: string; body: string; display_label?: string; display_name?: string; is_anonymous?: boolean; allow_public?: boolean; status?: string; created_at: string };
+type ChristmasPrayer = { id: string; body: string; display_label?: string; display_name?: string; is_anonymous?: boolean; allow_public?: boolean; status?: string; created_at: string; report_count?: number };
+type ChristmasPrayerReport = { id: string; prayer_id: string; prayer_body: string; reporter_name: string; reason: string; details: string; status: string; review_note: string; created_at: string };
+type MediaUpload = { id: string; original_filename: string; file_url: string; content_type: string; size_bytes: number };
+type CarolAttendanceReport = {
+  event_id: string;
+  event_title: string;
+  total_check_ins: number;
+  sessions: { id: string; label: string; attendance_requirement: string; is_open: boolean; state: string; record_count: number; opened_at: string; closed_at?: string | null }[];
+  records: { id: string; member_name: string; matric_no: string; visitor_name: string; checked_in_at: string; status: string; method: string }[];
+};
 type ChristmasSettings = {
   enabled: boolean;
+  countdown_enabled: boolean;
+  event_visibility_enabled: boolean;
   active?: boolean;
   snow_enabled: boolean;
   decorations_enabled: boolean;
@@ -211,22 +224,44 @@ export function CarolDashboardCard() {
     queryFn: () => api.get<{ data: ChristmasSettings }>("/christmas/settings/"),
     staleTime: 60_000,
   });
-  if (settings.data?.data?.active === false || settings.data?.data?.carol_hub_enabled === false) return null;
-  const postCarol = lagosDateKey(now) > "2026-12-17";
+  const programme = useQuery({
+    queryKey: ["carol-programme-dashboard", CAROL_SLUG],
+    queryFn: async () => (await api.get<{ data: CarolProgramme }>(`/carol-programmes/public/${CAROL_SLUG}/`)).data,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const configuration = settings.data?.data;
+  if (configuration?.active === false || configuration?.carol_hub_enabled === false) return null;
+  const details = programme.data;
+  const eventEnded = details?.event_end_time
+    ? new Date(details.event_end_time).getTime() <= now
+    : lagosDateKey(now) > "2026-12-17";
+  const isLive = details?.live_state?.is_live && !details.live_state.is_paused;
+  const isPaused = details?.live_state?.is_live && details.live_state.is_paused;
+  const countdown = configuration?.countdown_enabled === false
+    ? "Event date confirmed"
+    : isLive ? "Live now"
+      : isPaused ? "Live programme paused"
+        : eventEnded ? countdownLabel(undefined, now)
+          : countdownLabel(details?.event_start_time, now);
   return (
     <section className="carol-dashboard-card" aria-label="Chrisland University Carol">
       <div className="carol-dashboard-card__ornament" aria-hidden="true"><Snowflake /><Sparkles /></div>
       <div className="carol-dashboard-card__copy">
         <span className="carol-eyebrow">ChapelFlow Christmas Edition</span>
-        <h2>{postCarol ? "Carol memories & Christmas celebration" : "Chrisland University Carol"}</h2>
-        <p>{postCarol ? "Revisit the digital Carol programme, hymns and event memories, and celebrate the Christmas season." : "Your digital Carol programme, hymns, live updates and event information — all in one place."}</p>
+        <h2>{eventEnded ? "Carol memories & Christmas celebration" : "Chrisland University Carol"}</h2>
+        <p>{eventEnded ? "Revisit the digital Carol programme, hymns and event memories, and celebrate the Christmas season." : "Your digital Carol programme, hymns, live updates and event information — all in one place."}</p>
         <div className="carol-dashboard-card__meta">
-          <span><CalendarDays /> {postCarol ? "Christmas Day · 25 December 2026" : "Thursday, 17 December 2026"}</span>
-          <span><Clock3 /> {countdownLabel(undefined, now)}</span>
+          <span><CalendarDays /> {formatEventDate(details?.event_start_time || FALLBACK_EVENT_DATE)}</span>
+          <span><Clock3 /> {countdown}</span>
         </div>
-        <Link to={CAROL_PATH} className="carol-button carol-button--light">
-          Open Carol programme <ArrowRight />
-        </Link>
+        <div className="carol-dashboard-card__actions">
+          <Link to={CAROL_PATH} className="carol-button carol-button--light">
+            {eventEnded ? "Open Carol archive" : "Open Carol programme"} <ArrowRight />
+          </Link>
+          <Link to={details?.event_id ? `/events/${details.event_id}` : "/events"} className="carol-dashboard-card__event-link">View event details</Link>
+        </div>
       </div>
       <div className="carol-dashboard-card__snow" aria-hidden="true">✦　❄　✧</div>
     </section>
