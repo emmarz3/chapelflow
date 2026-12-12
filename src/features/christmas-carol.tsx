@@ -54,6 +54,8 @@ type CarolProgramme = {
   event_title?: string;
   event_start_time?: string;
   event_end_time?: string;
+  event_branch_id?: string;
+  event_schedules?: { id: string; occurrence_start: string; occurrence_end: string; is_cancelled: boolean }[];
   venue?: string;
   sections?: CarolSection[];
   announcements?: { id: string; title: string; body: string; priority: string; published_at?: string }[];
@@ -366,6 +368,12 @@ export function CarolProgrammePage() {
   const updateSeasonSettings = useMutation({
     mutationFn: (payload: Partial<ChristmasSettings>) => api.patch("/christmas/settings/", payload),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["christmas-mode-settings"] }),
+  });
+  const openCarolAttendance = useMutation({
+    mutationFn: () => api.post<{ data: { id: string; attendance_requirement: string; is_open: boolean } }>(
+      `/carol-programmes/${programme!.id}/attendance-session/`,
+      {},
+    ),
   });
 
   const sections = useMemo(
@@ -706,6 +714,17 @@ export function CarolProgrammePage() {
                   <label className="carol-field">Priority<select name="priority"><option value="NORMAL">Normal</option><option value="IMPORTANT">Important</option></select></label>
                   <button className="carol-button carol-button--secondary" type="submit" disabled={createAnnouncement.isPending}>Save announcement draft</button>
                 </form>
+                {(user?.role === "super_admin" || hasPermission(user, "attendance:create")) && (
+                  <div className="carol-admin-form">
+                    <h3>Voluntary Carol attendance</h3>
+                    <p>This creates or reuses the Carol's event-specific OPTIONAL attendance session. Open it when the event is ready for check-in; authorised ushers continue using the existing ChapelFlow QR scanner.</p>
+                    <button type="button" className="carol-button carol-button--primary" onClick={() => openCarolAttendance.mutate()} disabled={openCarolAttendance.isPending}>
+                      {openCarolAttendance.isPending ? "Preparing voluntary check-in…" : "Open Carol QR attendance"}
+                    </button>
+                    {openCarolAttendance.isSuccess && <p className="carol-success-note">Carol check-in session is ready and classified OPTIONAL. Use the existing usher QR scanner.</p>}
+                    {openCarolAttendance.isError && <p className="carol-form-error">{(openCarolAttendance.error as Error).message}</p>}
+                  </div>
+                )}
                 <div className="carol-admin-form">
                   <h3>Live Carol controls</h3>
                   <p>Only mark the programme live when the event has actually started.</p>
