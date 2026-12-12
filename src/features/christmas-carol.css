@@ -198,3 +198,11 @@
 .carol-page--neutral .carol-hero__snow{display:none}
 .carol-page--neutral .carol-hero__emblem{border-color:rgba(255,255,255,.5);box-shadow:none}
 .carol-page--neutral .carol-hero__emblem-inner{border-color:rgba(255,255,255,.3);background:rgba(255,255,255,.06)}
+
+.carol-live-card__content{max-height:42vh;overflow:auto;padding:14px;border:1px solid rgba(76,38,106,.13);border-radius:10px;background:#fff;color:var(--text);font-size:16px;line-height:1.65;white-space:pre-wrap}
+.carol-live-card__content p{margin:0 0 12px;white-space:pre-wrap}
+.carol-live-card__content p:last-child{margin-bottom:0}
+.carol-live-card__next{display:grid;gap:5px;margin:14px 0;padding:12px;border-left:3px solid #c9a35b;border-radius:8px;background:#f8f3fa}
+.carol-live-card__next small{color:#4c266a;font-size:10px;font-weight:800;letter-spacing:.12em}
+.carol-live-card__next strong{color:var(--text);font-size:14px;line-height:1.4}
+@media(max-width:640px){.carol-live-card__content{max-height:38vh;padding:12px;font-size:15px}.carol-live-card__next{margin:12px 0}}
