@@ -383,11 +383,11 @@ export async function djangoRequest(
   if (route === "/auth/me")
     return { data: user(row((await call("/auth/me/")).data)) };
   if (route === "/auth/login") {
+    const identifier = str(body.identifier).trim();
     const response = await call(
       "/auth/login/",
       json("POST", {
-        [str(body.identifier).includes("@") ? "email" : "matric_no"]:
-          body.identifier,
+        [identifier.includes("@") ? "email" : "matric_no"]: identifier,
         password: body.password,
         ...(body.otp ? { otp: body.otp } : {}),
       }),
