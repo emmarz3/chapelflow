@@ -178,10 +178,16 @@ export function ChapelFlowIntro() {
         );
     }, overlay);
 
+    // An unavailable or slow logo must not shorten the original intro.
+    // Keep the GSAP sequence running for its full duration and hide only the
+    // failed image; the transition itself is independent of this asset.
     const onLogoError = () => {
-      if (active) finish();
+      if (active) logo.style.visibility = "hidden";
     };
-    const onLogoLoad = () => window.clearTimeout(logoTimeout);
+    const onLogoLoad = () => {
+      window.clearTimeout(logoTimeout);
+      if (active) logo.style.visibility = "";
+    };
     logo.addEventListener("error", onLogoError);
     logo.addEventListener("load", onLogoLoad);
     if (logo.complete) {

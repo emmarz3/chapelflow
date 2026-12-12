@@ -44,6 +44,8 @@ import { homepageService, publicService } from "../services/chapelflow";
 import type { EventSummary } from "../types/domain";
 import { LivePublicDetailPage, LivePublicPage } from "./live-public";
 import { SponsoredCard } from "./advertising";
+import { ChristmasHomeBanner } from "./christmas-carol";
+import { ChristmasEffects } from "../components/christmas/christmas-effects";
 import "./mobile-menu.css";
 
 const publicNav = [
@@ -359,6 +361,7 @@ function DemoHomePage() {
     .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
   return (
     <div className="cuc-home">
+      <ChristmasEffects variant="home" />
       <section className="cuc-home__hero">
         <div className="cuc-home__hero-copy">
           <p className="cuc-home__eyebrow">Chrisland University Chapel</p>
@@ -371,6 +374,7 @@ function DemoHomePage() {
         </div>
         <HomeHeroSlideshow />
       </section>
+      <ChristmasHomeBanner />
       <DailyVerseOfTheDay />
       <SponsoredCard placement="home" />
       <section className="cuc-home__worship" aria-labelledby="cuc-home-worship-title">
