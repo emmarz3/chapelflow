@@ -4,7 +4,8 @@ from django.urls import path
 from .views import EventRegistrationViewSet, EventTypeViewSet, EventViewSet, LocationViewSet
 from .carol_views import (
     CarolAnnouncementViewSet, CarolProgrammeItemViewSet, CarolProgrammeViewSet,
-    CarolSectionViewSet, ChristmasModeSettingsView,
+    CarolSectionViewSet, ChristmasModeSettingsView, ChristmasOutreachViewSet,
+    ChristmasPrayerSubmissionViewSet, ChristmasResourceViewSet,
 )
 
 router = DefaultRouter()
@@ -16,6 +17,9 @@ router.register("carol-programmes", CarolProgrammeViewSet, basename="carol-progr
 router.register("carol-sections", CarolSectionViewSet, basename="carol-section")
 router.register("carol-items", CarolProgrammeItemViewSet, basename="carol-item")
 router.register("carol-announcements", CarolAnnouncementViewSet, basename="carol-announcement")
+router.register("christmas-resources", ChristmasResourceViewSet, basename="christmas-resource")
+router.register("christmas-prayers", ChristmasPrayerSubmissionViewSet, basename="christmas-prayer")
+router.register("christmas-outreach", ChristmasOutreachViewSet, basename="christmas-outreach")
 
 urlpatterns = [
     path("christmas/settings/", ChristmasModeSettingsView.as_view(), name="christmas-mode-settings"),
