@@ -7,7 +7,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.attendance.models import AttendanceSession
+from apps.attendance.models import AttendanceRecord, AttendanceSession
 from common.constants.attendance import AttendanceRequirement
 from common.constants.roles import PermissionCodes, Roles
 from common.permissions.rbac import HasRolePermission, user_has_completed_required_mfa
@@ -18,7 +18,7 @@ from common.viewsets import StandardModelViewSet
 from .models import (
     CarolAnnouncement, CarolLiveState, CarolProgramme,
     CarolSection, ChristmasModeSettings, ChristmasOutreachInitiative,
-    ChristmasPrayerSubmission, ChristmasResource,
+    ChristmasPrayerSubmission, ChristmasPrayerReport, ChristmasResource,
 )
 from .carol_serializers import (
     CarolAnnouncementSerializer, CarolLiveStateSerializer,
@@ -27,6 +27,8 @@ from .carol_serializers import (
     ChristmasModeSettingsSerializer, ChristmasOutreachSerializer,
     ChristmasPrayerCreateSerializer, ChristmasPrayerModerationSerializer,
     ChristmasPrayerPublicSerializer, ChristmasPrayerSubmissionSerializer,
+    ChristmasPrayerReportSerializer, ChristmasPrayerReportCreateSerializer,
+    ChristmasPrayerReportModerationSerializer,
     ChristmasResourceSerializer,
 )
 
@@ -39,6 +41,31 @@ def _can_manage_programme(user, programme, permission=PermissionCodes.EVENTS_UPD
     if user.get_role_code() != Roles.SUPER_ADMIN and not user.has_perm_code(permission):
         return False
     return user_can_access_branch(user, programme.event.branch_id)
+
+
+
+def _notify_carol_announcement(announcement):
+    """Fan out a published Carol announcement through ChapelFlow's existing preferences and delivery queue."""
+    from django.contrib.auth import get_user_model
+    from apps.notifications.models import NotificationCategory, NotificationChannel
+    from apps.notifications.preferences import queue_notification
+
+    User = get_user_model()
+    recipients = User.objects.filter(
+        branch_id=announcement.programme.event.branch_id,
+        is_active=True,
+    ).only("id")
+    published_version = announcement.published_at.isoformat() if announcement.published_at else "published"
+    for recipient in recipients.iterator():
+        queue_notification(
+            recipient=recipient,
+            category=NotificationCategory.EVENT,
+            channel=NotificationChannel.IN_APP,
+            title=announcement.title,
+            body=announcement.body,
+            href="/christmas/carol",
+            idempotency_key=f"carol-announcement:{announcement.id}:{published_version}:{recipient.id}:IN_APP",
+        )
 
 
 def _set_event_optional(event):
@@ -121,6 +148,9 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
 
     @action(detail=False, methods=["get"], url_path=r"public/(?P<slug>[^/.]+)")
     def public(self, request, slug=None):
+        seasonal, _ = ChristmasModeSettings.objects.get_or_create(pk=1)
+        if not seasonal.carol_hub_enabled or not seasonal.event_visibility_enabled:
+            return error_response("The Carol programme is not available yet.", status=404)
         programme = CarolProgramme.objects.filter(
             slug=slug,
             is_published=True,
@@ -200,8 +230,8 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
                         )
                     session.attendance_requirement = AttendanceRequirement.OPTIONAL
                     session.save(update_fields=["attendance_requirement"])
-                if not session.is_open:
-                    return error_response("The existing Carol attendance session is paused or closed and cannot be reopened. Create a new event occurrence if another session is required.", status=409)
+                if not session.is_open or getattr(session, "state", "OPEN") != "OPEN":
+                    return error_response("The existing Carol attendance session is paused or closed. Resume it through the existing Chapel attendance controls; this action will not bypass that state.", status=409)
 
         return success_response(
             {
@@ -214,6 +244,52 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             message="Carol voluntary attendance session is ready. Use the existing ChapelFlow usher QR scanner.",
         )
 
+    @action(detail=True, methods=["get"], url_path="attendance-report")
+    def attendance_report(self, request, pk=None):
+        """Branch-scoped Carol register built from the existing attendance records."""
+        from apps.attendance.serializers import AttendanceRecordSerializer
+
+        programme = self.get_object()
+        if not _can_manage_programme(request.user, programme, PermissionCodes.ATTENDANCE_VIEW):
+            return error_response("You are not authorised to view Carol attendance.", status=403)
+        sessions = AttendanceSession.objects.filter(
+            event_schedule__event=programme.event,
+        ).select_related("event_schedule").order_by("-opened_at")
+        records = AttendanceRecord.objects.filter(
+            session__in=sessions,
+        ).select_related("member", "member__user", "visitor", "session").order_by("checked_in_at")
+        return success_response({
+            "event_id": str(programme.event_id),
+            "event_title": programme.event.title,
+            "sessions": [
+                {
+                    "id": str(session.id),
+                    "schedule_id": str(session.event_schedule_id) if session.event_schedule_id else None,
+                    "label": session.label or programme.title,
+                    "attendance_requirement": session.attendance_requirement,
+                    "is_open": session.is_open,
+                    "state": session.state,
+                    "opened_at": session.opened_at,
+                    "closed_at": session.closed_at,
+                    "record_count": session.records.count(),
+                }
+                for session in sessions
+            ],
+            "total_check_ins": records.count(),
+            "records": [
+                {
+                    "id": str(record.id),
+                    "member_name": record.member.full_name if record.member_id else "",
+                    "matric_no": record.member.user.matric_no if record.member_id and record.member.user_id else "",
+                    "visitor_name": record.visitor.full_name if record.visitor_id else "",
+                    "checked_in_at": record.checked_in_at,
+                    "status": record.status,
+                    "method": record.method,
+                }
+                for record in records
+            ],
+        })
+
     @action(detail=True, methods=["patch"], url_path="live")
     def live(self, request, pk=None):
         programme = self.get_object()
@@ -225,15 +301,20 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         if current_item and current_item.section.programme_id != programme.id:
             return error_response("The selected programme item belongs to another event.", status=400)
         state, _ = CarolLiveState.objects.get_or_create(programme=programme)
+        was_live = state.is_live
         updates = serializer.validated_data
+        if updates.get("is_paused") is True and not (updates.get("is_live", state.is_live)):
+            return error_response("Start Live Carol before pausing the programme.", status=400)
         for field, value in updates.items():
             setattr(state, field, value)
         state.updated_by = request.user
-        if updates.get("is_live") is True and not state.is_live:
+        if updates.get("is_live") is True and not was_live:
             state.started_at = timezone.now()
             state.ended_at = None
+            state.is_paused = False
         elif updates.get("is_live") is False:
             state.ended_at = timezone.now()
+            state.is_paused = False
         state.save()
         return success_response(CarolLiveStateSerializer(state).data)
 
@@ -327,10 +408,12 @@ class CarolAnnouncementViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("You cannot publish announcements for this programme.")
         published = serializer.validated_data.get("is_published", False)
-        serializer.save(
+        announcement = serializer.save(
             created_by=self.request.user,
             published_at=timezone.now() if published else None,
         )
+        if published:
+            _notify_carol_announcement(announcement)
 
     def perform_update(self, serializer):
         announcement = self.get_object()
@@ -339,7 +422,8 @@ class CarolAnnouncementViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             raise PermissionDenied("You cannot update this announcement.")
         updates = serializer.validated_data
         if updates.get("is_published") is True and not announcement.is_published:
-            serializer.save(published_at=timezone.now())
+            saved = serializer.save(published_at=timezone.now())
+            _notify_carol_announcement(saved)
         elif updates.get("is_published") is False:
             serializer.save(published_at=None)
         else:
@@ -419,12 +503,27 @@ class ChristmasResourceViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         if not _can_manage_programme(self.request.user, programme):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("You cannot manage resources for this Carol programme.")
+        upload = serializer.validated_data.get("upload")
+        if upload is not None:
+            from common.permissions.media import user_has_media_management_access
+            if not user_has_media_management_access(self.request.user):
+                raise PermissionDenied("Only the authorised Media Unit or Chapel media managers can attach public media.")
+            if upload.branch_id and upload.branch_id != programme.event.branch_id:
+                raise PermissionDenied("The selected media belongs to a different chapel branch.")
         serializer.save(created_by=self.request.user)
 
     def perform_update(self, serializer):
-        if not _can_manage_programme(self.request.user, self.get_object().programme):
+        resource = self.get_object()
+        if not _can_manage_programme(self.request.user, resource.programme):
             from rest_framework.exceptions import PermissionDenied
-            raise PermissionDenied("You cannot manage resources for this Carol programme.")
+            raise PermissionDenied("You cannot manage this Carol programme resource.")
+        upload = serializer.validated_data.get("upload")
+        if upload is not None:
+            from common.permissions.media import user_has_media_management_access
+            if not user_has_media_management_access(self.request.user):
+                raise PermissionDenied("Only the authorised Media Unit or Chapel media managers can attach public media.")
+            if upload.branch_id and upload.branch_id != resource.programme.event.branch_id:
+                raise PermissionDenied("The selected media belongs to a different chapel branch.")
         serializer.save()
 
 
