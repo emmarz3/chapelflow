@@ -352,6 +352,9 @@ export function CarolProgrammePage() {
   const [greeting, setGreeting] = useState("Wishing you a Christmas filled with the joy and peace of Christ.");
   const [greetingStyle, setGreetingStyle] = useState("purple");
   const [prayerSubmitted, setPrayerSubmitted] = useState(false);
+  const [reportingPrayer, setReportingPrayer] = useState<ChristmasPrayer | null>(null);
+  const [reportReason, setReportReason] = useState("Harmful or unsafe content");
+  const [reportDetails, setReportDetails] = useState("");
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -633,7 +636,11 @@ export function CarolProgrammePage() {
   const reportPrayer = useMutation({
     mutationFn: ({ id, reason, details }: { id: string; reason: string; details: string }) =>
       api.post(`/christmas-prayers/${id}/report/`, { reason, details }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["christmas-prayer-reports-open"] }),
+    onSuccess: async () => {
+      setReportingPrayer(null);
+      setReportDetails("");
+      await queryClient.invalidateQueries({ queryKey: ["christmas-prayer-reports-open"] });
+    },
   });
   const reviewPrayerReport = useMutation({
     mutationFn: ({ id, status }: { id: string; status: "REVIEWED" | "DISMISSED" }) =>
@@ -1184,7 +1191,33 @@ export function CarolProgrammePage() {
             <section className="carol-community-panel">
               <div className="carol-subheading"><Heart/><h3>Christmas Prayer Wall</h3></div>
               <p className="carol-muted">Prayer submissions are private by default. A message only appears here if the author explicitly allows public display and a Chapel moderator approves it.</p>
-              {(prayerWallQuery.data || []).map((prayer) => <article className="carol-prayer-card" key={prayer.id}><p>{prayer.body}</p><small>{prayer.display_label || "Chapel community member"} · {new Date(prayer.created_at).toLocaleDateString("en-NG")}</small>{user && <button type="button" className="carol-text-link" onClick={() => { const reason = window.prompt("Why are you reporting this prayer?", "Inappropriate or harmful content"); if (!reason?.trim()) return; const details = window.prompt("Additional details (optional)", "") || ""; reportPrayer.mutate({ id: prayer.id, reason: reason.trim(), details }); }}>Report prayer</button>}</article>)}
+              {(prayerWallQuery.data || []).map((prayer) => <article className="carol-prayer-card" key={prayer.id}><p>{prayer.body}</p><small>{prayer.display_label || "Chapel community member"} · {new Date(prayer.created_at).toLocaleDateString("en-NG")}</small>{user && <button type="button" className="carol-text-link" onClick={() => { setReportingPrayer(prayer); setReportReason("Harmful or unsafe content"); setReportDetails(""); reportPrayer.reset(); }}>Report prayer</button>}</article>)}
+              {reportingPrayer && (
+                <div className="carol-report-dialog" role="dialog" aria-modal="true" aria-labelledby="carol-report-title">
+                  <form className="carol-report-dialog__panel" onSubmit={(event) => { event.preventDefault(); reportPrayer.mutate({ id: reportingPrayer.id, reason: reportReason, details: reportDetails.trim() }); }}>
+                    <p className="carol-eyebrow">Private moderation report</p>
+                    <h3 id="carol-report-title">Report this prayer</h3>
+                    <p>This report is visible only to authorised Chapel moderators. The prayer will not be removed automatically.</p>
+                    <label className="carol-field">Reason
+                      <select value={reportReason} onChange={(event) => setReportReason(event.target.value)}>
+                        <option>Harmful or unsafe content</option>
+                        <option>Spam or promotion</option>
+                        <option>Privacy concern</option>
+                        <option>False or misleading content</option>
+                        <option>Other</option>
+                      </select>
+                    </label>
+                    <label className="carol-field">Additional details (optional)
+                      <textarea rows={3} maxLength={500} value={reportDetails} onChange={(event) => setReportDetails(event.target.value)} placeholder="Tell the moderation team what they should review."/>
+                    </label>
+                    {reportPrayer.isError && <p className="carol-form-error" role="alert">{(reportPrayer.error as Error).message}</p>}
+                    <div className="carol-report-dialog__actions">
+                      <button type="button" className="carol-button carol-button--secondary" onClick={() => setReportingPrayer(null)} disabled={reportPrayer.isPending}>Cancel</button>
+                      <button type="submit" className="carol-button carol-button--primary" disabled={reportPrayer.isPending}>{reportPrayer.isPending ? "Sending report…" : "Submit report"}</button>
+                    </div>
+                  </form>
+                </div>
+              )}
               {!(prayerWallQuery.data || []).length && <p className="carol-muted">No public prayer messages have been approved yet.</p>}
               {user ? (
                 <form className="carol-admin-form" onSubmit={onSubmitPrayer}>
