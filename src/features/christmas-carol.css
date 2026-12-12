@@ -52,3 +52,131 @@
 @media(max-width:640px){.carol-resource-grid,.carol-community-grid,.carol-admin-settings__dates{grid-template-columns:1fr}.carol-community-panel{padding:15px}.carol-prayer-moderation>div{display:grid;grid-template-columns:1fr}.carol-prayer-moderation button{width:100%;min-height:44px}}
 
 .carol-resource-video{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:9px;background:#160f1c}.carol-resource-image{display:block;width:100%;max-height:220px;aspect-ratio:16/9;object-fit:cover;border-radius:9px}.carol-memory-placeholder article{width:100%;display:grid;gap:8px;padding:10px;border-top:1px solid #e6e1e9;text-align:left}.carol-memory-placeholder article img{width:100%;max-height:190px;object-fit:cover;border-radius:8px}.carol-memory-placeholder article strong{font-size:14px}
+
+
+/* Christmas and Carol experience — responsive operational components */
+.carol-home-banner{position:relative;isolation:isolate;overflow:hidden;margin:18px 0;padding:clamp(20px,3vw,30px);border-radius:16px;display:flex;align-items:center;justify-content:space-between;gap:22px;background:linear-gradient(115deg,#28183d,#4c266a);color:#fff}
+.carol-home-banner__decoration{position:absolute;z-index:-1;inset:0;display:flex;justify-content:space-around;align-items:center;color:#e7cc91;opacity:.16;pointer-events:none}
+.carol-home-banner__decoration svg{width:42px;height:42px}
+.carol-home-banner .carol-eyebrow{color:#e7cc91}
+.carol-home-banner h2{margin:0 0 8px;color:#fff;font-size:clamp(20px,2.8vw,28px);line-height:1.2}
+.carol-home-banner p{max-width:680px;margin:0;color:#f1eaf5;font-size:14px;line-height:1.55}
+.carol-home-banner__date{display:inline-flex;align-items:center;gap:8px;margin-top:12px;color:#f2dfb5;font-size:13px}
+.carol-home-banner__date svg{width:16px}
+.carol-dashboard-card{position:relative;isolation:isolate;overflow:hidden;margin:18px 0;padding:clamp(20px,3vw,30px);border:1px solid rgba(231,204,145,.24);border-radius:16px;background:linear-gradient(115deg,#28183d,#4c266a);color:#fff}
+.carol-dashboard-card__copy{position:relative;z-index:1;max-width:760px}
+.carol-dashboard-card .carol-eyebrow{color:#e7cc91}
+.carol-dashboard-card h2{margin:0 0 8px;color:#fff;font-size:clamp(21px,3vw,29px);line-height:1.2}
+.carol-dashboard-card p{margin:0;color:#f0e8f4;font-size:14px;line-height:1.6}
+.carol-dashboard-card__meta,.carol-dashboard-card__actions{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;margin-top:16px}
+.carol-dashboard-card__meta span{display:inline-flex;align-items:center;gap:7px;color:#f5e9cd;font-size:13px}
+.carol-dashboard-card__meta svg{width:16px;height:16px;color:#e7cc91}
+.carol-dashboard-card__actions{margin-top:20px}
+.carol-dashboard-card__event-link{color:#f4e9fa;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.carol-dashboard-card__ornament{position:absolute;right:6%;top:12%;display:flex;gap:14px;color:#e7cc91;opacity:.2}
+.carol-dashboard-card__ornament svg:first-child{width:54px;height:54px}
+.carol-dashboard-card__ornament svg:last-child{width:28px;height:28px}
+.carol-dashboard-card__snow{position:absolute;right:8%;bottom:12%;color:#e7cc91;opacity:.3;font-size:22px;pointer-events:none}
+.carol-attendance-info{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:16px 0;padding:14px 18px;border:1px solid #e4d8ed;border-radius:13px;background:#faf7fc}
+.carol-attendance-info strong{display:block;color:#392249;font-size:14px}
+.carol-attendance-info p{margin:5px 0 0;color:#675b6e;font-size:13px;line-height:1.55}
+.carol-attendance-info>span{flex:none;color:#4c266a;font-size:12px;font-weight:700}
+.carol-admin-toolbar__actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:9px}
+.carol-attendance-report{grid-column:1/-1}
+.carol-attendance-report__heading,.carol-attendance-report__records-heading{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.carol-attendance-report__heading h3,.carol-attendance-report__records-heading h4{margin:0}
+.carol-attendance-report__heading p{max-width:760px;margin:6px 0 0}
+.carol-attendance-summary{display:flex;align-items:center;gap:12px;margin:15px 0;padding:12px;border-radius:10px;background:#f6f1f9;color:#4c266a}
+.carol-attendance-summary strong{font-size:24px}
+.carol-attendance-summary span{font-size:12px;font-weight:600}
+.carol-attendance-sessions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.carol-attendance-sessions>div{min-width:0;padding:12px;border:1px solid #e8e1ed;border-radius:9px;display:grid;gap:5px}
+.carol-attendance-sessions strong{font-size:13px;overflow-wrap:anywhere}
+.carol-attendance-sessions small,.carol-attendance-record small{color:var(--text-muted);font-size:12px;line-height:1.45}
+.carol-attendance-report__records-heading{margin-top:18px;padding-top:14px;border-top:1px solid var(--border)}
+.carol-attendance-record{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--border)}
+.carol-attendance-record>div{min-width:0;display:grid;gap:4px}
+.carol-attendance-record strong{font-size:13px;overflow-wrap:anywhere}
+.carol-attendance-record time{flex:none;color:var(--text-muted);font-size:11px;text-align:right}
+.carol-prayer-moderation{margin-top:10px;padding:12px;border:1px solid var(--border);border-radius:10px;background:#fff}
+.carol-prayer-moderation p{margin:0;color:var(--text);font-size:13px;line-height:1.55}
+.carol-prayer-moderation small{display:block;margin-top:7px;color:var(--text-muted);font-size:12px}
+.carol-prayer-moderation>div{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.carol-prayer-moderation button{min-height:40px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--carol-purple);font:600 12px "DM Sans",sans-serif;cursor:pointer}
+.carol-upper-room-collection{margin:20px 0;padding:clamp(16px,2.5vw,24px);border:1px solid #e6ddec;border-radius:16px;background:linear-gradient(145deg,#fff,#faf7fc)}
+.carol-upper-room-collection__heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:16px}
+.carol-upper-room-collection__heading>div{min-width:0}
+.carol-upper-room-collection__heading span{color:#4c266a;font-size:11px;font-weight:700;letter-spacing:.1em}
+.carol-upper-room-collection__heading h2{margin:6px 0;color:var(--text);font-size:clamp(19px,2.5vw,25px);line-height:1.25}
+.carol-upper-room-collection__heading p{margin:0;color:var(--text-muted);font-size:13px;line-height:1.55}
+.carol-upper-room-collection__grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.carol-upper-room-resource{min-width:0;padding:14px;border:1px solid #e8e1ed;border-radius:11px;background:#fff;display:grid;align-content:start;gap:8px}
+.carol-upper-room-resource>span{color:#4c266a;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.carol-upper-room-resource strong{color:var(--text);font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.carol-upper-room-resource small{color:var(--text-muted);font-size:12px}
+.carol-upper-room-resource p,.carol-upper-room-resource details{margin:0;color:var(--text-muted);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.carol-upper-room-resource summary{color:#4c266a;font-weight:600;cursor:pointer}
+.carol-upper-room-resource audio,.carol-upper-room-resource iframe{display:block;width:100%;max-width:100%;border:0;border-radius:8px}
+.carol-upper-room-resource iframe{aspect-ratio:16/9}
+.carol-upper-room-resource a{display:inline-flex;align-items:center;gap:6px;color:#4c266a;font-size:12px;font-weight:650;overflow-wrap:anywhere}
+.carol-resource-form{margin-top:18px}
+.carol-resource-form>p{margin:6px 0 14px}
+.carol-resource-form .carol-text-link{min-height:40px}
+.carol-success-note .carol-text-link{margin-top:8px}
+.carol-tabs button,.carol-admin-section button,.carol-admin-item button,.carol-admin-announcement button,.carol-prayer-moderation button{min-height:44px}
+.carol-field input,.carol-field select,.carol-field textarea{min-height:44px}
+.carol-favourite{width:44px;height:44px;flex:none}
+.carol-attendance-report__heading .carol-button,.carol-attendance-report__records-heading .carol-button{flex:none}
+@media(max-width:900px){
+  .carol-hero__main{grid-template-columns:minmax(0,1fr) 180px}
+  .carol-share-grid,.carol-memories{grid-template-columns:1fr}
+  .carol-upper-room-collection__grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:640px){
+  .carol-page{width:calc(100% - 24px);margin:14px auto 44px}
+  .carol-hero{padding:20px;border-radius:16px}
+  .carol-hero__topline{align-items:flex-start;gap:8px;font-size:11px}
+  .carol-hero__main{grid-template-columns:1fr;gap:18px;margin-top:22px}
+  .carol-hero__emblem{display:none}
+  .carol-hero h1{font-size:clamp(30px,9vw,40px)}
+  .carol-hero__facts{align-items:flex-start;flex-direction:column;gap:10px}
+  .carol-hero__actions{display:grid;grid-template-columns:1fr;align-items:stretch}
+  .carol-hero__actions .carol-button{width:100%}
+  .carol-attendance-info,.carol-home-banner,.carol-dashboard-card{align-items:flex-start;flex-direction:column}
+  .carol-attendance-info>span{white-space:normal}
+  .carol-home-banner .carol-button{width:100%}
+  .carol-tabs{gap:6px;margin-top:16px}
+  .carol-tabs button{min-height:44px;padding:9px 11px;font-size:13px}
+  .carol-programme-heading,.carol-live-heading,.carol-admin__heading{align-items:flex-start;flex-direction:column;gap:12px}
+  .carol-programme-tools{width:100%;flex-direction:column;align-items:stretch}
+  .carol-search{width:100%}
+  .carol-programme-tools .carol-button{width:100%}
+  .carol-share-card{grid-template-columns:1fr}
+  .carol-qr-card{width:min(100%,240px);margin:0 auto}
+  .carol-memories{padding:16px}
+  .carol-memory-links{flex-direction:column;gap:12px}
+  .carol-admin{padding:14px}
+  .carol-admin-columns{grid-template-columns:1fr}
+  .carol-admin-toolbar,.carol-admin-toolbar__actions{align-items:stretch;flex-direction:column}
+  .carol-admin-toolbar__actions .carol-button{width:100%}
+  .carol-admin-section__heading,.carol-admin-item{align-items:flex-start;flex-direction:column}
+  .carol-admin-section__heading>div,.carol-admin-item>div:last-child{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .carol-admin-section button,.carol-admin-item button{min-height:44px}
+  .carol-admin-announcement{align-items:flex-start;flex-direction:column}
+  .carol-admin-announcement>button{width:100%}
+  .carol-admin-form__pair,.carol-admin-form__actions,.carol-admin-settings__dates{grid-template-columns:1fr}
+  .carol-attendance-report__heading,.carol-attendance-report__records-heading{align-items:stretch;flex-direction:column}
+  .carol-attendance-report__heading .carol-button,.carol-attendance-report__records-heading .carol-button{width:100%}
+  .carol-attendance-sessions,.carol-upper-room-collection__grid{grid-template-columns:1fr}
+  .carol-attendance-summary{align-items:flex-start;flex-wrap:wrap}
+  .carol-attendance-record{align-items:flex-start;flex-direction:column}
+  .carol-attendance-record time{text-align:left}
+  .carol-upper-room-collection__heading{align-items:flex-start;flex-direction:column}
+  .carol-upper-room-collection__heading .carol-text-link{min-height:44px}
+  .carol-prayer-moderation>div{display:grid;grid-template-columns:1fr}
+  .carol-prayer-moderation button{width:100%;min-height:44px}
+  .carol-page-offline{width:calc(100% - 24px);justify-content:center;white-space:normal;border-radius:12px;text-align:center}
+}
+@media(prefers-reduced-motion:reduce){
+  .carol-page *, .carol-home-banner *, .carol-dashboard-card *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
