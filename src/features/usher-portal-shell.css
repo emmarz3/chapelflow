@@ -272,3 +272,19 @@
   .usher-topbar__qr-trigger { gap: 7px; padding-inline: 11px; font-size: 11px; }
   .usher-topbar__qr-trigger svg { width: 17px; height: 17px; }
 }
+
+.usher-checkpoint__session-notice {
+  margin: 0;
+  padding: 11px 13px;
+  border: 1px solid #e2d7ee;
+  border-radius: 11px;
+  background: #f7f2fb;
+  color: #4c266a;
+  font-size: 12px;
+  line-height: 1.55;
+}
+[data-theme="dark"] .usher-checkpoint__session-notice {
+  border-color: #514064;
+  background: #30253c;
+  color: #e7dcef;
+}
