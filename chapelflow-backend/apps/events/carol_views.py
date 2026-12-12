@@ -757,6 +757,11 @@ class ChristmasPrayerReportViewSet(BranchScopedQuerysetMixin, StandardModelViewS
             "prayer", "reporter", "reviewed_by", "prayer__branch",
         )
 
+    def get_serializer_class(self):
+        if self.action in {"update", "partial_update"}:
+            return ChristmasPrayerReportModerationSerializer
+        return ChristmasPrayerReportSerializer
+
     def perform_update(self, serializer):
         report = self.get_object()
         if not user_has_completed_required_mfa(self.request.user):
