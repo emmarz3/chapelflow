@@ -151,7 +151,7 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         if updates.get("is_published") is True and not programme.is_approved:
             from rest_framework.exceptions import ValidationError
             raise ValidationError({"is_published": "Approve the programme before publishing it."})
-        content_fields = {"event", "slug", "title", "subtitle", "introduction", "theme", "livestream_url"}
+        content_fields = {"event", "slug", "title", "subtitle", "introduction", "theme"}
         if any(field in updates for field in content_fields):
             serializer.save(
                 is_approved=False, approved_by=None, approved_at=None, is_published=False,
