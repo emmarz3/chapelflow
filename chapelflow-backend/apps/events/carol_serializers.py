@@ -172,3 +172,101 @@ class ChristmasModeSettingsSerializer(serializers.ModelSerializer):
             "enabled", "snow_enabled", "decorations_enabled",
             "homepage_banner_enabled", "carol_hub_enabled", "start_date", "end_date",
         ]
+
+
+from .models import ChristmasOutreachInitiative, ChristmasPrayerSubmission, ChristmasResource
+
+
+class ChristmasResourceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ChristmasResource
+        fields = [
+            "id", "programme", "resource_type", "title", "summary", "body",
+            "scripture_reference", "media_url", "published_on", "sort_order",
+            "is_published", "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+    def validate_programme(self, programme):
+        from common.permissions.scoping import user_can_access_branch
+        request = self.context.get("request")
+        if request and request.user.is_authenticated and not user_can_access_branch(request.user, programme.event.branch_id):
+            raise serializers.ValidationError("You cannot manage resources for this chapel branch.")
+        return programme
+
+
+class ChristmasOutreachSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ChristmasOutreachInitiative
+        fields = [
+            "id", "branch", "title", "summary", "details", "location",
+            "start_date", "end_date", "contact_name", "contact_email",
+            "contact_phone", "participation_url", "sort_order",
+            "is_published", "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+    def validate(self, attrs):
+        start = attrs.get("start_date", getattr(self.instance, "start_date", None))
+        end = attrs.get("end_date", getattr(self.instance, "end_date", None))
+        if start and end and end < start:
+            raise serializers.ValidationError({"end_date": "End date must not be before start date."})
+        return attrs
+
+    def validate_branch(self, branch):
+        from common.permissions.scoping import user_can_access_branch
+        request = self.context.get("request")
+        if request and request.user.is_authenticated and not user_can_access_branch(request.user, branch.id):
+            raise serializers.ValidationError("You cannot manage outreach for this chapel branch.")
+        return branch
+
+
+class ChristmasPrayerPublicSerializer(serializers.ModelSerializer):
+    display_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ChristmasPrayerSubmission
+        fields = ["id", "body", "display_label", "created_at"]
+
+    def get_display_label(self, prayer):
+        if prayer.is_anonymous or not prayer.display_name:
+            return "Chapel community member"
+        return prayer.display_name
+
+
+class ChristmasPrayerSubmissionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ChristmasPrayerSubmission
+        fields = [
+            "id", "display_name", "body", "is_anonymous", "allow_public",
+            "status", "moderation_note", "created_at", "reviewed_at",
+        ]
+        read_only_fields = ["id", "status", "moderation_note", "created_at", "reviewed_at"]
+
+
+class ChristmasPrayerCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ChristmasPrayerSubmission
+        fields = ["display_name", "body", "is_anonymous", "allow_public"]
+
+    def validate_body(self, body):
+        body = body.strip()
+        if len(body) < 8:
+            raise serializers.ValidationError("Please enter a little more detail before submitting your prayer.")
+        if len(body) > 2000:
+            raise serializers.ValidationError("Prayer submissions must not exceed 2,000 characters.")
+        return body
+
+    def validate_display_name(self, value):
+        return value.strip()[:100]
+
+
+class ChristmasPrayerModerationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ChristmasPrayerSubmission
+        fields = ["status", "moderation_note"]
+
+    def validate_status(self, value):
+        if value not in [ChristmasPrayerSubmission.Status.APPROVED, ChristmasPrayerSubmission.Status.REJECTED]:
+            raise serializers.ValidationError("Choose Approved or Rejected.")
+        return value
