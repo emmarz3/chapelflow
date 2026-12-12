@@ -373,6 +373,9 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         updates = serializer.validated_data
         if updates.get("is_live") is True and not (programme.is_approved and programme.is_published):
             return error_response("Approve and publish the Carol programme before starting Live Carol.", status=409)
+        target_item = updates.get("current_item", state.current_item)
+        if target_item and (not target_item.is_published or not target_item.section.is_published):
+            return error_response("Only a published programme item can be selected for Live Carol.", status=400)
         if updates.get("is_paused") is True and not (updates.get("is_live", state.is_live)):
             return error_response("Start Live Carol before pausing the programme.", status=400)
         for field, value in updates.items():
