@@ -59,3 +59,42 @@ def send_due_event_reminders():
                     notifications_created += 1
 
     return {"reminders_processed": reminders_processed, "notifications_created": notifications_created}
+
+
+@shared_task
+def notify_carol_announcement(announcement_id: str) -> dict:
+    """Fan out an approved Carol announcement through members' existing preferences."""
+    from django.contrib.auth import get_user_model
+    from apps.notifications.models import NotificationCategory, NotificationChannel
+    from apps.notifications.preferences import queue_notification
+    from .models import CarolAnnouncement
+
+    announcement = CarolAnnouncement.objects.select_related(
+        "programme", "programme__event",
+    ).filter(pk=announcement_id, is_published=True).first()
+    if announcement is None:
+        return {"created": 0, "skipped": True}
+
+    User = get_user_model()
+    recipients = User.objects.filter(
+        branch_id=announcement.programme.event.branch_id,
+        is_active=True,
+    ).only("id")
+    published_version = announcement.published_at.isoformat() if announcement.published_at else "published"
+    created = 0
+    for recipient in recipients.iterator(chunk_size=500):
+        notification = queue_notification(
+            recipient=recipient,
+            category=NotificationCategory.EVENT,
+            channel=NotificationChannel.IN_APP,
+            title=announcement.title,
+            body=announcement.body,
+            href="/christmas/carol",
+            idempotency_key=(
+                f"carol-announcement:{announcement.id}:{published_version}:"
+                f"{recipient.id}:IN_APP"
+            ),
+        )
+        if notification:
+            created += 1
+    return {"created": created}
