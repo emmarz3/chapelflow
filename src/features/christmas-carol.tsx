@@ -197,8 +197,8 @@ export function CarolDashboardCard() {
 export function CarolProgrammePage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const canManage = Boolean(user && (user.role === "super_admin" || hasPermission(user, "events:update")));
-  const canCreate = Boolean(user && (user.role === "super_admin" || hasPermission(user, "events:create")));
+  const canManage = Boolean(user && (user.role === "super_admin" || hasPermission(user, "events:write")));
+  const canCreate = Boolean(user && (user.role === "super_admin" || hasPermission(user, "events:write")));
   const [activeTab, setActiveTab] = useState<"programme" | "live" | "share" | "memories">("programme");
   const [search, setSearch] = useState("");
   const [fontSize, setFontSize] = useState(18);
@@ -714,7 +714,7 @@ export function CarolProgrammePage() {
                   <label className="carol-field">Priority<select name="priority"><option value="NORMAL">Normal</option><option value="IMPORTANT">Important</option></select></label>
                   <button className="carol-button carol-button--secondary" type="submit" disabled={createAnnouncement.isPending}>Save announcement draft</button>
                 </form>
-                {(user?.role === "super_admin" || hasPermission(user, "attendance:create")) && (
+                {(user?.role === "super_admin" || hasPermission(user, "attendance:write")) && (
                   <div className="carol-admin-form">
                     <h3>Voluntary Carol attendance</h3>
                     <p>This creates or reuses the Carol's event-specific OPTIONAL attendance session. Open it when the event is ready for check-in; authorised ushers continue using the existing ChapelFlow QR scanner.</p>
