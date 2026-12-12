@@ -314,8 +314,10 @@ export function ChristmasUpperRoomCollection() {
             {resource.scripture_reference && <small>{resource.scripture_reference}</small>}
             {resource.summary && <p>{resource.summary}</p>}
             {resource.body && <details><summary>Read reflection</summary><p>{resource.body}</p></details>}
+            {resource.media_url && resource.resource_type === "GALLERY" && <img className="carol-upper-room-resource__image" src={resource.media_url} alt={resource.title} loading="lazy" referrerPolicy="no-referrer"/>}
             {resource.media_url && ["AUDIO", "WORSHIP"].includes(resource.resource_type) && /\\.(mp3|m4a|wav|ogg)(?:$|\\?)/i.test(resource.media_url) && <audio controls preload="none" src={resource.media_url}/>}
             {resource.media_url && resource.resource_type === "VIDEO" && safeEmbedUrl(resource.media_url) && <iframe src={safeEmbedUrl(resource.media_url)} title={resource.title} loading="lazy" allowFullScreen/>}
+            {resource.media_url && resource.resource_type === "VIDEO" && /\\.(mp4|webm|ogg)(?:$|\\?)/i.test(resource.media_url) && <video controls playsInline preload="none" src={resource.media_url}/>}
             {resource.media_url && <a href={resource.media_url} target="_blank" rel="noreferrer">Open resource <ExternalLink/></a>}
           </article>
         ))}
@@ -391,7 +393,7 @@ export function CarolProgrammePage() {
         return response.data;
       } catch (error) {
         const cached = readCachedProgramme();
-        if (cached) return cached;
+        if (!navigator.onLine && cached) return cached;
         throw error;
       }
     },
