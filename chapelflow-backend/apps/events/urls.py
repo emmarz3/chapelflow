@@ -1,11 +1,24 @@
 from rest_framework.routers import DefaultRouter
 
+from django.urls import path
 from .views import EventRegistrationViewSet, EventTypeViewSet, EventViewSet, LocationViewSet
+from .carol_views import (
+    CarolAnnouncementViewSet, CarolProgrammeItemViewSet, CarolProgrammeViewSet,
+    CarolSectionViewSet, ChristmasModeSettingsView,
+)
 
 router = DefaultRouter()
 router.register("events", EventViewSet, basename="event")
 router.register("event-types", EventTypeViewSet, basename="event-type")
 router.register("locations", LocationViewSet, basename="location")
 router.register("event-registrations", EventRegistrationViewSet, basename="event-registration")
+router.register("carol-programmes", CarolProgrammeViewSet, basename="carol-programme")
+router.register("carol-sections", CarolSectionViewSet, basename="carol-section")
+router.register("carol-items", CarolProgrammeItemViewSet, basename="carol-item")
+router.register("carol-announcements", CarolAnnouncementViewSet, basename="carol-announcement")
+
+urlpatterns = [
+    path("christmas/settings/", ChristmasModeSettingsView.as_view(), name="christmas-mode-settings"),
+] + router.urls
 
 urlpatterns = router.urls
