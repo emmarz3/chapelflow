@@ -680,12 +680,21 @@ export function CarolProgrammePage() {
   }, [activeItemId, allItems]);
 
   const activeItem = allItems.find((item) => item.id === activeItemId) || allItems[0];
+  const liveState = programme?.live_state;
+  const liveCurrentIndex = allItems.findIndex((item) => item.id === liveState?.current_item);
+  const liveCurrentItem = liveCurrentIndex >= 0 ? allItems[liveCurrentIndex] : undefined;
+  const liveNextItem = liveCurrentIndex >= 0 ? allItems[liveCurrentIndex + 1] : allItems[0];
   const eventDate = programme?.event_start_time;
   const publicAnnouncements = programme?.announcements || [];
   const carolResources = canManage ? adminResourcesQuery.data || [] : publicResourcesQuery.data || [];
   const memoryResources = carolResources.filter((resource) => ["GALLERY", "VIDEO"].includes(resource.resource_type));
-  const liveState = programme?.live_state;
   const settings = settingsQuery.data?.data;
+
+  useEffect(() => {
+    if (followAlong && liveState?.is_live && liveState.current_item) {
+      setActiveItemId(liveState.current_item);
+    }
+  }, [followAlong, liveState?.current_item, liveState?.is_live]);
 
   useEffect(() => {
     const requested = searchParams.get("item");
@@ -1133,9 +1142,29 @@ export function CarolProgrammePage() {
 
       {activeTab === "live" && (
         <section className="carol-content carol-live-content">
-          <div className="carol-live-heading"><div><p className="carol-eyebrow">Event day experience</p><h2>Live Carol Mode</h2><p>Follow the programme as the organisers move through each presentation.</p></div><span className={liveState?.is_live ? "carol-status carol-status--live" : "carol-status"}>{liveState?.is_live ? "LIVE NOW" : "NOT LIVE YET"}</span></div>
+          <div className="carol-live-heading"><div><p className="carol-eyebrow">Event day experience</p><h2>Live Carol Mode</h2><p>Follow the programme as the organisers move through each presentation.</p></div><span className={liveState?.is_live && !liveState.is_paused ? "carol-status carol-status--live" : "carol-status"}>{liveState?.is_live ? liveState.is_paused ? "PAUSED" : "LIVE NOW" : "NOT LIVE YET"}</span></div>
           {liveState?.is_live ? (
-            <div className="carol-live-card"><span className="carol-live-dot"/><h3>{allItems.find((item) => item.id === liveState.current_item)?.title || "The Carol is in progress"}</h3><p>{liveState.organiser_message || "Follow the current programme section below."}</p>{activeItem?.audio_url && <audio controls preload="none" src={activeItem.audio_url}>Your browser does not support audio playback.</audio>}<button type="button" className="carol-button carol-button--primary" onClick={() => { setActiveTab("programme"); setFollowAlong(true); if (liveState.current_item) setActiveItemId(liveState.current_item); }}>Open current item <ArrowRight /></button></div>
+            <div className="carol-live-card">
+              <span className="carol-live-dot"/>
+              <p className="carol-eyebrow">{liveState.is_paused ? "Live programme paused" : "Now on the programme"}</p>
+              <h3>{liveCurrentItem?.title || "The Carol is in progress"}</h3>
+              {liveCurrentItem?.performer && <p className="carol-muted">{liveCurrentItem.performer}</p>}
+              {liveCurrentItem?.scripture_reference && <p className="carol-reference">{liveCurrentItem.scripture_reference}</p>}
+              {(liveCurrentItem?.lyrics || liveCurrentItem?.chorus || liveCurrentItem?.content) && (
+                <div className="carol-live-card__content">
+                  {liveCurrentItem.lyrics && <p>{liveCurrentItem.lyrics}</p>}
+                  {liveCurrentItem.chorus && <p className="carol-chorus"><strong>Chorus</strong>{"\n"}{liveCurrentItem.chorus}</p>}
+                  {liveCurrentItem.content && <p>{liveCurrentItem.content}</p>}
+                </div>
+              )}
+              {liveCurrentItem?.audio_url && <audio controls preload="none" src={liveCurrentItem.audio_url}>Your browser does not support audio playback.</audio>}
+              {liveState.organiser_message && <p>{liveState.organiser_message}</p>}
+              <div className="carol-live-card__next">
+                <small>UP NEXT</small>
+                <strong>{liveNextItem && liveNextItem.id !== liveCurrentItem?.id ? liveNextItem.title : "The programme team will update the next item."}</strong>
+              </div>
+              <button type="button" className="carol-button carol-button--primary" onClick={() => { setActiveTab("programme"); setFollowAlong(true); if (liveState.current_item) setActiveItemId(liveState.current_item); }}>Open current item <ArrowRight /></button>
+            </div>
           ) : <div className="carol-empty"><Radio/><h3>Live Carol will appear here</h3><p>The event team will activate Live Carol Mode when the programme begins. Until then, you can read and save the published hymns.</p><button type="button" className="carol-button carol-button--secondary" onClick={() => programmeQuery.refetch()}>Check for updates</button></div>}
           <div className="carol-announcements"><div className="carol-subheading"><Megaphone/><h3>Official announcements</h3></div>{publicAnnouncements.length ? publicAnnouncements.map((announcement) => <article key={announcement.id} className="carol-announcement"><span>{announcement.priority === "IMPORTANT" ? "IMPORTANT" : "CHAPEL UPDATE"}</span><h4>{announcement.title}</h4><p>{announcement.body}</p></article>) : <p className="carol-muted">No event announcements have been published yet.</p>}</div>
         </section>
