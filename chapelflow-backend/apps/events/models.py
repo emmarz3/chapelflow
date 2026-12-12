@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.db import models
 
 from common.constants.attendance import AttendanceRequirement
@@ -145,3 +146,150 @@ class EventReminder(models.Model):
 
     class Meta:
         db_table = "events_reminder"
+
+
+
+class CarolProgramme(models.Model):
+    """One reusable, publishable digital programme attached to a real chapel event."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    event = models.OneToOneField(Event, on_delete=models.CASCADE, related_name="carol_programme")
+    slug = models.SlugField(max_length=120, unique=True)
+    title = models.CharField(max_length=255)
+    subtitle = models.CharField(max_length=255, blank=True)
+    introduction = models.TextField(blank=True)
+    theme = models.CharField(max_length=160, blank=True)
+    livestream_url = models.URLField(max_length=1000, blank=True)
+    is_published = models.BooleanField(default=False, db_index=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="created_carol_programmes",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "events_carol_programme"
+        ordering = ["event__start_time"]
+
+    def __str__(self):
+        return self.title
+
+
+class CarolSection(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    programme = models.ForeignKey(CarolProgramme, on_delete=models.CASCADE, related_name="sections")
+    title = models.CharField(max_length=180)
+    description = models.TextField(blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_published = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "events_carol_section"
+        ordering = ["sort_order", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class CarolProgrammeItem(models.Model):
+    class ItemType(models.TextChoices):
+        HYMN = "HYMN", "Hymn or carol"
+        SCRIPTURE = "SCRIPTURE", "Scripture reading"
+        PRAYER = "PRAYER", "Prayer"
+        ADDRESS = "ADDRESS", "Address"
+        PERFORMANCE = "PERFORMANCE", "Musical performance"
+        PRESENTATION = "PRESENTATION", "Presentation"
+        ANNOUNCEMENT = "ANNOUNCEMENT", "Announcement"
+        OTHER = "OTHER", "Other"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    section = models.ForeignKey(CarolSection, on_delete=models.CASCADE, related_name="items")
+    item_type = models.CharField(max_length=16, choices=ItemType.choices, default=ItemType.HYMN)
+    title = models.CharField(max_length=255)
+    item_number = models.CharField(max_length=30, blank=True)
+    performer = models.CharField(max_length=180, blank=True)
+    scripture_reference = models.CharField(max_length=180, blank=True)
+    lyrics = models.TextField(blank=True)
+    chorus = models.TextField(blank=True)
+    content = models.TextField(blank=True)
+    audio_url = models.URLField(max_length=1000, blank=True)
+    duration_seconds = models.PositiveIntegerField(null=True, blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_published = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "events_carol_item"
+        ordering = ["sort_order", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class CarolAnnouncement(models.Model):
+    class Priority(models.TextChoices):
+        NORMAL = "NORMAL", "Normal"
+        IMPORTANT = "IMPORTANT", "Important"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    programme = models.ForeignKey(CarolProgramme, on_delete=models.CASCADE, related_name="announcements")
+    title = models.CharField(max_length=180)
+    body = models.TextField()
+    priority = models.CharField(max_length=10, choices=Priority.choices, default=Priority.NORMAL)
+    is_published = models.BooleanField(default=False, db_index=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="created_carol_announcements",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "events_carol_announcement"
+        ordering = ["-published_at", "-created_at"]
+
+
+class CarolLiveState(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    programme = models.OneToOneField(CarolProgramme, on_delete=models.CASCADE, related_name="live_state")
+    is_live = models.BooleanField(default=False, db_index=True)
+    current_item = models.ForeignKey(
+        CarolProgrammeItem, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="live_for_programmes",
+    )
+    organiser_message = models.CharField(max_length=500, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="updated_carol_live_states",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "events_carol_live_state"
+
+
+class ChristmasModeSettings(models.Model):
+    """Singleton seasonal presentation settings controlled by Super Admin."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    enabled = models.BooleanField(default=True)
+    snow_enabled = models.BooleanField(default=True)
+    decorations_enabled = models.BooleanField(default=True)
+    homepage_banner_enabled = models.BooleanField(default=True)
+    carol_hub_enabled = models.BooleanField(default=True)
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="updated_christmas_settings",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "events_christmas_mode_settings"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
