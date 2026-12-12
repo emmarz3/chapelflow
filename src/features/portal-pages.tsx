@@ -85,14 +85,16 @@ import {
 import { StudentDashboardPage } from "./student-portal";
 import { RoleDashboardPage } from "./role-dashboard";
 import { MemberAccountHomePage } from "./member-account-home";
+import { CarolDashboardCard } from "./christmas-carol";
 
 export function DashboardPage() {
   const { user } = useAuth();
-  if (user?.role === "member")
-    return isStudentMember(user) ? <StudentDashboardPage /> : <MemberAccountHomePage />;
-  if (["chaplain", "student_chaplain", "assistant_student_chaplain", "hostel_coordinator", "unit_leader", "fellowship_leader", "attendance_usher"].includes(user?.role ?? "")) return <RoleDashboardPage />;
-  if (!isDemoMode) return <LiveDashboardPage />;
-  return <DemoDashboardPage />;
+  const dashboard = user?.role === "member"
+    ? isStudentMember(user) ? <StudentDashboardPage /> : <MemberAccountHomePage />
+    : ["chaplain", "student_chaplain", "assistant_student_chaplain", "hostel_coordinator", "unit_leader", "fellowship_leader", "attendance_usher"].includes(user?.role ?? "")
+      ? <RoleDashboardPage />
+      : !isDemoMode ? <LiveDashboardPage /> : <DemoDashboardPage />;
+  return <><CarolDashboardCard />{dashboard}</>;
 }
 
 function DemoDashboardPage() {
