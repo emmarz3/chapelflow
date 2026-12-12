@@ -208,3 +208,7 @@ body.cf-intro-active {
 @media(prefers-reduced-motion:reduce){
   .cf-intro__snowflake{animation:none!important;top:6vh}
 }
+
+.cf-intro__winter-effects--inactive{display:none}
+.cf-intro__winter-effects--snow-off .cf-intro__snow{display:none}
+.cf-intro__winter-effects--decorations-off .cf-intro__garland,.cf-intro__winter-effects--decorations-off .cf-intro__hanging-ornament{display:none}
