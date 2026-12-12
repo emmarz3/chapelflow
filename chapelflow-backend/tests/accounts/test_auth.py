@@ -56,6 +56,34 @@ class TestUserMatricLogin:
         assert response.status_code == 200
         assert response.data["success"] is True
 
+    def test_login_accepts_trimmed_generic_identifier_for_students(self, api_client):
+        from apps.accounts.models import User
+
+        User.objects.create_user(matric_no="swe/2024/005", password="Pass12345!", role="MEMBER")
+        response = api_client.post(
+            "/api/v1/auth/login/",
+            {"identifier": "  swe/2024/005  ", "password": "Pass12345!"},
+            format="json",
+        )
+        assert response.status_code == 200
+        assert response.data["success"] is True
+
+    def test_login_accepts_generic_identifier_for_email_accounts(self, api_client):
+        from apps.accounts.models import User
+
+        User.objects.create_user(
+            email="staff.login@example.edu.ng",
+            password="Pass12345!",
+            role="CHAPEL_ADMIN",
+        )
+        response = api_client.post(
+            "/api/v1/auth/login/",
+            {"identifier": "  STAFF.LOGIN@EXAMPLE.EDU.NG  ", "password": "Pass12345!"},
+            format="json",
+        )
+        assert response.status_code == 200
+        assert response.data["success"] is True
+
     def test_failed_login_log_does_not_include_submitted_identifier(self, caplog):
         from types import SimpleNamespace
 
