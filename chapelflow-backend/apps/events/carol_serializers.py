@@ -7,6 +7,15 @@ from .models import (
 
 
 class CarolProgrammeItemSerializer(serializers.ModelSerializer):
+    def validate_section(self, section):
+        from common.permissions.scoping import user_can_access_branch
+        request = self.context.get("request")
+        if request and request.user.is_authenticated and not user_can_access_branch(request.user, section.programme.event.branch_id):
+            raise serializers.ValidationError("You cannot select a programme section from another chapel branch.")
+        if self.instance and self.instance.section_id != section.id:
+            raise serializers.ValidationError("A programme item cannot be moved to another section after creation.")
+        return section
+
     class Meta:
         model = CarolProgrammeItem
         fields = [
@@ -19,6 +28,15 @@ class CarolProgrammeItemSerializer(serializers.ModelSerializer):
 
 class CarolSectionSerializer(serializers.ModelSerializer):
     items = serializers.SerializerMethodField()
+
+    def validate_programme(self, programme):
+        from common.permissions.scoping import user_can_access_branch
+        request = self.context.get("request")
+        if request and request.user.is_authenticated and not user_can_access_branch(request.user, programme.event.branch_id):
+            raise serializers.ValidationError("You cannot select a programme from another chapel branch.")
+        if self.instance and self.instance.programme_id != programme.id:
+            raise serializers.ValidationError("A programme section cannot be moved to another event after creation.")
+        return programme
 
     class Meta:
         model = CarolSection
@@ -33,6 +51,15 @@ class CarolSectionSerializer(serializers.ModelSerializer):
 
 
 class CarolAnnouncementSerializer(serializers.ModelSerializer):
+    def validate_programme(self, programme):
+        from common.permissions.scoping import user_can_access_branch
+        request = self.context.get("request")
+        if request and request.user.is_authenticated and not user_can_access_branch(request.user, programme.event.branch_id):
+            raise serializers.ValidationError("You cannot select a programme from another chapel branch.")
+        if self.instance and self.instance.programme_id != programme.id:
+            raise serializers.ValidationError("An event announcement cannot be moved to another programme after creation.")
+        return programme
+
     class Meta:
         model = CarolAnnouncement
         fields = ["id", "programme", "title", "body", "priority", "is_published", "published_at", "created_at"]
