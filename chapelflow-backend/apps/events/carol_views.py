@@ -1,0 +1,293 @@
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+from rest_framework import viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny
+from rest_framework.views import APIView
+
+from apps.attendance.models import AttendanceRecord, AttendanceSession, AttendanceSessionState
+from common.constants.attendance import AttendanceRequirement
+from common.constants.roles import PermissionCodes, Roles
+from common.permissions.rbac import HasRolePermission, user_has_completed_required_mfa
+from common.permissions.scoping import BranchScopedQuerysetMixin, user_can_access_branch
+from common.utils.responses import error_response, success_response
+from common.viewsets import StandardModelViewSet
+
+from .models import (
+    CarolAnnouncement, CarolLiveState, CarolProgramme, CarolProgrammeItem,
+    CarolSection, ChristmasModeSettings, Event,
+)
+from .carol_serializers import (
+    CarolAnnouncementSerializer, CarolLiveStateSerializer,
+    CarolProgrammePublicSerializer, CarolProgrammeWriteSerializer,
+    CarolProgrammeItemSerializer, CarolSectionSerializer,
+    ChristmasModeSettingsSerializer,
+)
+
+
+def _can_manage_programme(user, programme, permission=PermissionCodes.EVENTS_UPDATE):
+    if not user or not user.is_authenticated or not user.is_active:
+        return False
+    if not user_has_completed_required_mfa(user):
+        return False
+    if user.get_role_code() != Roles.SUPER_ADMIN and not user.has_perm_code(permission):
+        return False
+    return user_can_access_branch(user, programme.event.branch_id)
+
+
+def _set_event_optional(event):
+    """Set future Carol sessions to OPTIONAL without rewriting attendance history."""
+    sessions = AttendanceSession.objects.filter(
+        event_schedule__event=event,
+        event_schedule__occurrence_start__gte=timezone.now(),
+    )
+    unsafe = sessions.filter(attendance_requirement=AttendanceRequirement.REQUIRED).filter(
+        Q(records__isnull=False) | Q(is_open=False) | Q(state=AttendanceSessionState.CLOSED)
+    ).distinct()
+    if unsafe.exists():
+        raise ValueError(
+            "This event already has a closed or attended REQUIRED session. "
+            "Create a fresh event occurrence or resolve the existing session through Chapel attendance administration."
+        )
+    with transaction.atomic():
+        event.attendance_requirement = AttendanceRequirement.OPTIONAL
+        event.save(update_fields=["attendance_requirement", "updated_at"])
+        sessions.filter(
+            attendance_requirement=AttendanceRequirement.REQUIRED,
+            is_open=True,
+            state=AttendanceSessionState.OPEN,
+        ).update(attendance_requirement=AttendanceRequirement.OPTIONAL)
+
+
+class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
+    serializer_class = CarolProgrammeWriteSerializer
+    permission_classes = [HasRolePermission]
+    branch_field_lookup = "event__branch"
+    filterset_fields = ["event", "is_published"]
+
+    permission_action_map = {
+        "list": PermissionCodes.EVENTS_VIEW,
+        "retrieve": PermissionCodes.EVENTS_VIEW,
+        "create": PermissionCodes.EVENTS_CREATE,
+        "update": PermissionCodes.EVENTS_UPDATE,
+        "partial_update": PermissionCodes.EVENTS_UPDATE,
+        "destroy": PermissionCodes.EVENTS_DELETE,
+        "public": None,
+        "live": PermissionCodes.EVENTS_UPDATE,
+    }
+
+    def get_permissions(self):
+        if self.action == "public":
+            return [AllowAny()]
+        return super().get_permissions()
+
+    def get_base_queryset(self):
+        return CarolProgramme.objects.select_related(
+            "event", "event__branch", "event__location",
+        ).prefetch_related("sections", "announcements")
+
+    def get_serializer_class(self):
+        if self.action == "public":
+            return CarolProgrammePublicSerializer
+        if self.request.method in ("GET", "HEAD"):
+            return CarolProgrammePublicSerializer
+        return CarolProgrammeWriteSerializer
+
+    def perform_create(self, serializer):
+        event = serializer.validated_data["event"]
+        if not user_can_access_branch(self.request.user, event.branch_id):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You cannot manage events in this chapel branch.")
+        if not event.is_public:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({"event": "The linked event must be public for the public Carol programme."})
+        try:
+            _set_event_optional(event)
+        except ValueError as exc:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({"event": str(exc)}) from exc
+        serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        programme = self.get_object()
+        if not _can_manage_programme(self.request.user, programme):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You cannot manage this Carol programme.")
+        serializer.save()
+
+    @action(detail=False, methods=["get"], url_path=r"public/(?P<slug>[^/.]+)")
+    def public(self, request, slug=None):
+        programme = CarolProgramme.objects.filter(
+            slug=slug,
+            is_published=True,
+            event__is_public=True,
+            event__branch__is_active=True,
+        ).select_related(
+            "event", "event__branch", "event__location",
+        ).prefetch_related(
+            "sections__items", "announcements", "live_state",
+        ).first()
+        if programme is None:
+            return error_response("The Carol programme is not available yet.", status=404)
+        return success_response(CarolProgrammePublicSerializer(programme).data)
+
+    @action(detail=True, methods=["patch"], url_path="live")
+    def live(self, request, pk=None):
+        programme = self.get_object()
+        if not _can_manage_programme(request.user, programme):
+            return error_response("You are not authorised to control this live programme.", status=403)
+        serializer = CarolLiveStateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        current_item = serializer.validated_data.get("current_item")
+        if current_item and current_item.section.programme_id != programme.id:
+            return error_response("The selected programme item belongs to another event.", status=400)
+        state, _ = CarolLiveState.objects.get_or_create(programme=programme)
+        updates = serializer.validated_data
+        for field, value in updates.items():
+            setattr(state, field, value)
+        state.updated_by = request.user
+        if updates.get("is_live") is True and not state.is_live:
+            state.started_at = timezone.now()
+            state.ended_at = None
+        elif updates.get("is_live") is False:
+            state.ended_at = timezone.now()
+        state.save()
+        return success_response(CarolLiveStateSerializer(state).data)
+
+
+class CarolSectionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
+    serializer_class = CarolSectionSerializer
+    permission_classes = [HasRolePermission]
+    branch_field_lookup = "programme__event__branch"
+    filterset_fields = ["programme", "is_published"]
+    permission_action_map = {
+        "list": PermissionCodes.EVENTS_VIEW, "retrieve": PermissionCodes.EVENTS_VIEW,
+        "create": PermissionCodes.EVENTS_UPDATE, "update": PermissionCodes.EVENTS_UPDATE,
+        "partial_update": PermissionCodes.EVENTS_UPDATE, "destroy": PermissionCodes.EVENTS_UPDATE,
+    }
+
+    def get_base_queryset(self):
+        return CarolSection.objects.select_related("programme", "programme__event")
+
+    def perform_create(self, serializer):
+        programme = serializer.validated_data["programme"]
+        if not _can_manage_programme(self.request.user, programme):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You cannot manage this programme.")
+        serializer.save()
+
+    def perform_update(self, serializer):
+        if not _can_manage_programme(self.request.user, self.get_object().programme):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You cannot manage this programme.")
+        serializer.save()
+
+
+class CarolProgrammeItemViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
+    serializer_class = CarolProgrammeItemSerializer
+    permission_classes = [HasRolePermission]
+    branch_field_lookup = "section__programme__event__branch"
+    filterset_fields = ["section", "item_type", "is_published"]
+    search_fields = ["title", "lyrics", "scripture_reference", "performer"]
+
+    permission_action_map = {
+        "list": PermissionCodes.EVENTS_VIEW, "retrieve": PermissionCodes.EVENTS_VIEW,
+        "create": PermissionCodes.EVENTS_UPDATE, "update": PermissionCodes.EVENTS_UPDATE,
+        "partial_update": PermissionCodes.EVENTS_UPDATE, "destroy": PermissionCodes.EVENTS_UPDATE,
+    }
+
+    def get_base_queryset(self):
+        return CarolProgrammeItem.objects.select_related("section", "section__programme", "section__programme__event")
+
+    def perform_create(self, serializer):
+        section = serializer.validated_data["section"]
+        if not _can_manage_programme(self.request.user, section.programme):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You cannot manage this programme.")
+        serializer.save()
+
+    def perform_update(self, serializer):
+        if not _can_manage_programme(self.request.user, self.get_object().section.programme):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You cannot manage this programme.")
+        serializer.save()
+
+
+class CarolAnnouncementViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
+    serializer_class = CarolAnnouncementSerializer
+    permission_classes = [HasRolePermission]
+    branch_field_lookup = "programme__event__branch"
+    filterset_fields = ["programme", "is_published", "priority"]
+    permission_action_map = {
+        "list": PermissionCodes.EVENTS_VIEW, "retrieve": PermissionCodes.EVENTS_VIEW,
+        "create": PermissionCodes.EVENTS_UPDATE, "update": PermissionCodes.EVENTS_UPDATE,
+        "partial_update": PermissionCodes.EVENTS_UPDATE, "destroy": PermissionCodes.EVENTS_UPDATE,
+    }
+
+    def get_base_queryset(self):
+        return CarolAnnouncement.objects.select_related("programme", "programme__event")
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.get_role_code() == Roles.SUPER_ADMIN:
+            return queryset
+        return queryset.filter(programme__event__branch_id=self.request.user.branch_id)
+
+    def perform_create(self, serializer):
+        programme = serializer.validated_data["programme"]
+        if not _can_manage_programme(self.request.user, programme):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You cannot publish announcements for this programme.")
+        published = serializer.validated_data.get("is_published", False)
+        serializer.save(
+            created_by=self.request.user,
+            published_at=timezone.now() if published else None,
+        )
+
+    def perform_update(self, serializer):
+        announcement = self.get_object()
+        if not _can_manage_programme(self.request.user, announcement.programme):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("You cannot update this announcement.")
+        updates = serializer.validated_data
+        if updates.get("is_published") is True and not announcement.is_published:
+            serializer.save(published_at=timezone.now())
+        elif updates.get("is_published") is False:
+            serializer.save(published_at=None)
+        else:
+            serializer.save()
+
+
+class ChristmasModeSettingsView(APIView):
+    permission_classes = [AllowAny]
+    permission_action_map = {"patch": PermissionCodes.EVENTS_UPDATE}
+
+    def get(self, request):
+        settings, _ = ChristmasModeSettings.objects.get_or_create(pk=1)
+        from datetime import date
+        active = settings.enabled
+        today = date.today()
+        if settings.start_date and today < settings.start_date:
+            active = False
+        if settings.end_date and today > settings.end_date:
+            active = False
+        return success_response({
+            **ChristmasModeSettingsSerializer(settings).data,
+            "active": active,
+        })
+
+    def patch(self, request):
+        if not request.user.is_authenticated or request.user.get_role_code() != Roles.SUPER_ADMIN:
+            return error_response("Only Super Admin can manage Christmas Mode.", status=403)
+        if not user_has_completed_required_mfa(request.user):
+            return error_response("Complete your required authenticator setup to manage seasonal settings.", status=403)
+        settings, _ = ChristmasModeSettings.objects.get_or_create(pk=1)
+        serializer = ChristmasModeSettingsSerializer(settings, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        start_date = serializer.validated_data.get("start_date", settings.start_date)
+        end_date = serializer.validated_data.get("end_date", settings.end_date)
+        if start_date and end_date and end_date < start_date:
+            return error_response("Christmas Mode end date must not be before its start date.", status=400)
+        serializer.save(updated_by=request.user)
+        return success_response(ChristmasModeSettingsSerializer(settings).data)
