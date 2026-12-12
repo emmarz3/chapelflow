@@ -144,7 +144,6 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         from creating duplicate sessions for the same Carol occurrence.
         The normal ChapelFlow usher scanner continues to perform all scans.
         """
-        from apps.attendance.serializers import AttendanceSessionSerializer
         from apps.events.models import EventSchedule
 
         programme = self.get_object()
@@ -168,15 +167,30 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             ).order_by("-opened_at").first()
 
             if session is None:
-                session = AttendanceSession.objects.create(
-                    branch_id=programme.event.branch_id,
-                    event_schedule=schedule,
-                    label=programme.title,
-                    attendance_requirement=AttendanceRequirement.OPTIONAL,
-                    window_opens_at=now,
-                    window_closes_at=schedule.occurrence_end,
-                    is_open=True,
-                )
+                available_fields = {
+                    name
+                    for field in AttendanceSession._meta.concrete_fields
+                    for name in (field.name, field.attname)
+                }
+                session_values = {
+                    "branch_id": programme.event.branch_id,
+                    "event_schedule": schedule,
+                    "label": programme.title,
+                    "attendance_requirement": AttendanceRequirement.OPTIONAL,
+                    "window_opens_at": now,
+                    "window_closes_at": schedule.occurrence_end,
+                    "is_open": True,
+                    "state": "OPEN",
+                    "opened_at": now,
+                    "started_at": now,
+                    "created_by": request.user,
+                    "opened_by": request.user,
+                }
+                session_values = {
+                    key: value for key, value in session_values.items()
+                    if key in available_fields
+                }
+                session = AttendanceSession.objects.create(**session_values)
             else:
                 if session.attendance_requirement == AttendanceRequirement.REQUIRED:
                     if session.records.exists() or not session.is_open:
@@ -191,7 +205,13 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
                     return error_response("The existing Carol attendance session is paused or closed and cannot be reopened. Create a new event occurrence if another session is required.", status=409)
 
         return success_response(
-            AttendanceSessionSerializer(session).data,
+            {
+                "id": str(session.id),
+                "event_schedule": str(schedule.id),
+                "label": getattr(session, "label", programme.title),
+                "attendance_requirement": session.attendance_requirement,
+                "is_open": session.is_open,
+            },
             message="Carol voluntary attendance session is ready. Use the existing ChapelFlow usher QR scanner.",
         )
 
