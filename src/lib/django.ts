@@ -730,7 +730,7 @@ export async function djangoRequest(
   if (route === "/attendance/history/me")
     return call("/attendance/history/me/");
   if (route === "/attendance/checkpoint/token")
-    return call("/attendance/checkpoint/token/");
+    return call(`/attendance/checkpoint/token/${url.search}`);
   if (route === "/attendance/student-scan" && method === "POST")
     return call(
       "/attendance/student-scan/",
