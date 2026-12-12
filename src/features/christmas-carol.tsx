@@ -234,7 +234,7 @@ export function CarolDashboardCard() {
     retry: false,
   });
   const configuration = settings.data?.data;
-  if (configuration?.active === false || configuration?.carol_hub_enabled === false || configuration?.event_visibility_enabled === false) return null;
+  if (configuration?.carol_hub_enabled === false || configuration?.event_visibility_enabled === false) return null;
   const details = programme.data;
   const eventEnded = details?.event_end_time
     ? new Date(details.event_end_time).getTime() <= now
@@ -248,8 +248,8 @@ export function CarolDashboardCard() {
         : eventEnded ? countdownLabel(undefined, now)
           : countdownLabel(details?.event_start_time, now);
   return (
-    <section className="carol-dashboard-card" aria-label="Chrisland University Carol">
-      <div className="carol-dashboard-card__ornament" aria-hidden="true"><Snowflake /><Sparkles /></div>
+    <section className={"carol-dashboard-card" + (configuration?.active === false ? " carol-dashboard-card--neutral" : "")} aria-label="Chrisland University Carol">
+      {configuration?.active !== false && configuration?.decorations_enabled !== false && <div className="carol-dashboard-card__ornament" aria-hidden="true"><Snowflake /><Sparkles /></div>}
       <div className="carol-dashboard-card__copy">
         <span className="carol-eyebrow">ChapelFlow Christmas Edition</span>
         <h2>{eventEnded ? "Carol memories & Christmas celebration" : "Chrisland University Carol"}</h2>
@@ -265,7 +265,7 @@ export function CarolDashboardCard() {
           <Link to={details?.event_id ? `/events/${details.event_id}` : "/events"} className="carol-dashboard-card__event-link">View event details</Link>
         </div>
       </div>
-      <div className="carol-dashboard-card__snow" aria-hidden="true">✦　❄　✧</div>
+      {configuration?.active !== false && configuration?.decorations_enabled !== false && <div className="carol-dashboard-card__snow" aria-hidden="true">✦　❄　✧</div>}
     </section>
   );
 }
@@ -998,7 +998,7 @@ export function CarolProgrammePage() {
   );
   if (carolAccessDisabled && !canManage) {
     return (
-      <main className="carol-page">
+      <main className={"carol-page" + (settings?.active === false ? " carol-page--neutral" : "")}>
         <div className="carol-empty">
           <BookOpen />
           <h2>The Carol programme is currently unavailable</h2>
@@ -1012,7 +1012,7 @@ export function CarolProgrammePage() {
   return (
     <main className="carol-page">
       <section className="carol-hero">
-        <div className="carol-hero__snow" aria-hidden="true"><span>✦</span><span>❄</span><span>✧</span><span>❄</span></div>
+        {settings?.active !== false && settings?.snow_enabled !== false && <div className="carol-hero__snow" aria-hidden="true"><span>✦</span><span>❄</span><span>✧</span><span>❄</span></div>}
         <div className="carol-hero__topline"><span><Sparkles /> ChapelFlow Christmas Edition</span><span>Chrisland University Chapel</span></div>
         <div className="carol-hero__main">
           <div>
@@ -1449,7 +1449,7 @@ export function CarolProgrammePage() {
         </section>
       )}
 
-      {settings?.enabled && settings?.snow_enabled && <div className="carol-page-snow" aria-hidden="true"><Snowflake/><Snowflake/><Snowflake/></div>}
+      {settings?.active !== false && settings?.snow_enabled && <div className="carol-page-snow" aria-hidden="true"><Snowflake/><Snowflake/><Snowflake/></div>}
       {!online && <div className="carol-page-offline" role="status"><WifiOff/> Offline — your last saved Carol programme remains available.</div>}
     </main>
   );
