@@ -2,6 +2,7 @@ import QRCode from "qrcode";
 import { useQuery } from "@tanstack/react-query";
 import { Camera, Clock3, QrCode, RefreshCw, Wifi } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Button, ErrorState, LoadingState } from "../components/ui";
 import { queueOfflineQrScan, readPendingAttendance } from "../lib/offline-queue";
 import { useQrScanner } from "../lib/use-qr-scanner";
@@ -14,8 +15,8 @@ export function UsherCheckpointQr({ compact = false, expectedSessionId, panel = 
   const [now, setNow] = useState(Date.now());
   const [image, setImage] = useState("");
   const checkpoint = useQuery({
-    queryKey: ["usher-checkpoint"],
-    queryFn: async () => (await attendanceService.usherCheckpoint()).data,
+    queryKey: ["usher-checkpoint", expectedSessionId || null],
+    queryFn: async () => (await attendanceService.usherCheckpoint(expectedSessionId)).data,
     refetchInterval: false,
     refetchOnWindowFocus: true,
   });
@@ -63,6 +64,7 @@ export function UsherCheckpointQr({ compact = false, expectedSessionId, panel = 
       {!panel && <div className="usher-checkpoint__status"><Wifi /> Live checkpoint</div>}
       {!panel && <p className="eyebrow">{data.checkpoint_name}</p>}
       {!panel && <h2>{data.session.label || "Chapel service attendance"}</h2>}
+      {panel && <p className="usher-qr-panel__session-label">{data.session.label || "Chapel service attendance"} · {data.session.attendance_requirement || "REQUIRED"}</p>}
       {!compact && <p>Students can scan the QR or enter its matching 6-digit code. Both are unique to this checkpoint and expire every 20 seconds.</p>}
       {!panel && <p><strong>{data.successful_scans}</strong> successful scans at this checkpoint</p>}
       {!panel && data.session.window_closes_at && <p>Attendance window closes {new Date(data.session.window_closes_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.</p>}
@@ -83,6 +85,8 @@ export function UsherCheckpointQr({ compact = false, expectedSessionId, panel = 
 
 export function UsherAttendancePage() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const expectedSessionId = searchParams.get("session") || "";
   const [scanning, setScanning] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(0);
@@ -98,6 +102,10 @@ export function UsherAttendancePage() {
     setScanning(false);
     const stored = window.sessionStorage.getItem(`chapelflow-offline-grant-${user.id}`);
     const grant = stored ? JSON.parse(stored) as { grant: string; sessionId: string; branchId: string; issuedAt: number } : null;
+    if (expectedSessionId && grant?.sessionId !== expectedSessionId) {
+      setMessage("The selected Carol session is not loaded in the Attendance QR yet. Open QR Codes and confirm the event name before scanning.");
+      return;
+    }
     if (!grant?.grant || !grant.sessionId || !grant.branchId || Date.now() - grant.issuedAt > 4 * 60 * 60 * 1000) {
       setMessage("Open this page while connected during an active service to prepare the offline scanner.");
       return;
@@ -117,13 +125,14 @@ export function UsherAttendancePage() {
         setMessage("Connection lost. Identity QR saved for synchronization.");
       } else setMessage(reason || "Check-in failed.");
     }
-  }, [scanning, user]);
+  }, [expectedSessionId, scanning, user]);
   const { videoRef, permissionError, cameras, selectedCameraId, selectCamera } = useQrScanner((token) => { void onScan(token); }, scanning);
   return (
     <main className="usher-checkpoint">
       <section className="usher-checkpoint__card" aria-live="polite">
         <h2>Scan a student identity pass</h2>
         <p>Open this page online during the service. If the connection drops, scan students' personal ChapelFlow QR codes here and keep this tab open until they synchronize.</p>
+        {expectedSessionId && <p className="usher-checkpoint__session-notice">Event-specific attendance selected. Open the QR Codes panel and check that its Attendance QR shows the Carol session before scanning.</p>}
         <p>{pending} scan{pending === 1 ? "" : "s"} awaiting synchronization on this device.</p>
         {scanning && <video ref={videoRef} muted playsInline aria-label="Student identity QR scanner camera" className="kiosk__camera" />}
         {scanning && cameras.length > 1 && <label className="scanner-camera-picker">
