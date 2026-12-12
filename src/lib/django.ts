@@ -343,7 +343,8 @@ export async function djangoRequest(
   // directly; they are not legacy resources that need shape translation.
   if (/^\\/(?:carol-programmes|carol-sections|carol-items|carol-announcements)(?:\\/|$)/.test(route) || route === "/christmas/settings")
     return request(`${route}/${url.search}`, init);
-  if (route.startsWith("/ads/")) return request(route + url.search, init);  if (route.startsWith("/leadership-channel/")) return request("/communications/" + (route.startsWith("/leadership-channel/oversight/") ? "community-oversight/" + route.slice("/leadership-channel/oversight/".length) : "leadership/notices/" + route.slice("/leadership-channel/notices/".length)) + url.search, init);
+  if (route.startsWith("/ads/")) return request(route + url.search, init);
+  if (route.startsWith("/leadership-channel/")) return request("/communications/" + (route.startsWith("/leadership-channel/oversight/") ? "community-oversight/" + route.slice("/leadership-channel/oversight/".length) : "leadership/notices/" + route.slice("/leadership-channel/notices/".length)) + url.search, init);
   const method = init.method ?? "GET";
   const body = typeof init.body === "string" ? row(JSON.parse(init.body)) : {};
   const call = async (target: string, options = init) =>
