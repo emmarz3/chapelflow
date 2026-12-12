@@ -309,7 +309,7 @@ class ChristmasPrayerModerationSerializer(serializers.ModelSerializer):
 
 
 class ChristmasPrayerReportSerializer(serializers.ModelSerializer):
-    prayer_id = serializers.CharField(source="prayer_id", read_only=True)
+    prayer_id = serializers.CharField(read_only=True)
     prayer_body = serializers.CharField(source="prayer.body", read_only=True)
     reporter_name = serializers.CharField(source="reporter.full_name", read_only=True)
 
