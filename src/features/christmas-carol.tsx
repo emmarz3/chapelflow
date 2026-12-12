@@ -31,6 +31,7 @@ type CarolItem = {
   chorus?: string;
   content?: string;
   audio_url?: string;
+  publication_rights_confirmed?: boolean;
   duration_seconds?: number | null;
   sort_order?: number;
   is_published?: boolean;
@@ -74,7 +75,7 @@ type CarolProgramme = {
   };
 };
 type CarolAnnouncementItem = { id: string; title: string; body: string; priority: string; is_published: boolean; published_at?: string };
-type CarolResource = { id: string; programme: string; resource_type: string; title: string; summary?: string; body?: string; scripture_reference?: string; media_url?: string; published_on?: string; sort_order?: number; is_published: boolean };
+type CarolResource = { id: string; programme: string; resource_type: string; title: string; summary?: string; body?: string; scripture_reference?: string; media_url?: string; media_permission_confirmed?: boolean; published_on?: string; sort_order?: number; is_published: boolean };
 type ChristmasOutreach = { id: string; branch: string; title: string; summary?: string; details?: string; location?: string; start_date?: string; end_date?: string; contact_name?: string; contact_email?: string; contact_phone?: string; participation_url?: string; is_published: boolean };
 type ChristmasPrayer = { id: string; body: string; display_label?: string; display_name?: string; is_anonymous?: boolean; allow_public?: boolean; status?: string; created_at: string; report_count?: number };
 type ChristmasPrayerReport = { id: string; prayer_id: string; prayer_body: string; reporter_name: string; reason: string; details: string; status: string; review_note: string; created_at: string };
@@ -967,6 +968,7 @@ export function CarolProgrammePage() {
       chorus: String(data.get("chorus") || "").trim(),
       content: String(data.get("content") || "").trim(),
       audio_url: String(data.get("audio_url") || "").trim(),
+      publication_rights_confirmed: data.get("publication_rights_confirmed") === "on",
       sort_order: Number(data.get("sort_order") || 1),
       is_published: false,
     });
@@ -988,6 +990,7 @@ export function CarolProgrammePage() {
       published_on: String(data.get("published_on") || "") || null,
       upload: String(data.get("upload") || "") || null,
       external_url: String(data.get("external_url") || "").trim(),
+      media_permission_confirmed: data.get("media_permission_confirmed") === "on",
       sort_order: Number(data.get("sort_order") || 1),
       is_published: false,
     });
@@ -1226,7 +1229,34 @@ export function CarolProgrammePage() {
                 {resource.media_url && resource.resource_type === "VIDEO" && /\\.(mp4|webm|ogg)(?:$|\\?)/i.test(resource.media_url) && <video className="carol-resource-video" controls preload="none" src={resource.media_url}>Your browser does not support video playback.</video>}
                 {resource.media_url && resource.resource_type === "GALLERY" && <img className="carol-resource-image" src={resource.media_url} alt={resource.title} loading="lazy" referrerPolicy="no-referrer"/>}
                 {resource.media_url && <a href={resource.media_url} target="_blank" rel="noreferrer" className="carol-text-link"><ExternalLink/> Open media</a>}
-                {canManage && <button type="button" className="carol-text-link" onClick={() => updateChristmasResource.mutate({ id: resource.id, payload: { is_published: !resource.is_published } })}>{resource.is_published ? "Unpublish" : "Publish resource"} · {resource.is_published ? "Live" : "Draft"}</button>}
+                {canManage && (
+                  <>
+                    <button
+                      type="button"
+                      className="carol-text-link"
+                      disabled={!resource.is_published && Boolean(resource.media_url && ["AUDIO", "WORSHIP", "VIDEO", "GALLERY"].includes(resource.resource_type) && !canManageMedia)}
+                      onClick={() => {
+                        if (resource.is_published) {
+                          updateChristmasResource.mutate({ id: resource.id, payload: { is_published: false } });
+                          return;
+                        }
+                        const requiresMediaConsent = Boolean(resource.media_url && ["AUDIO", "WORSHIP", "VIDEO", "GALLERY"].includes(resource.resource_type));
+                        if (requiresMediaConsent && !canManageMedia) return;
+                        if (requiresMediaConsent && !resource.media_permission_confirmed && !window.confirm("Confirm that ChapelFlow has the right to publish this recording or image and has the required consent from any identifiable people.")) return;
+                        updateChristmasResource.mutate({
+                          id: resource.id,
+                          payload: {
+                            is_published: true,
+                            ...(requiresMediaConsent ? { media_permission_confirmed: true } : {}),
+                          },
+                        });
+                      }}
+                    >
+                      {resource.is_published ? "Unpublish" : "Publish resource"} · {resource.is_published ? "Live" : "Draft"}
+                    </button>
+                    {!resource.is_published && resource.media_url && ["AUDIO", "WORSHIP", "VIDEO", "GALLERY"].includes(resource.resource_type) && !canManageMedia && <small>Media publication requires an authorised Media Unit manager.</small>}
+                  </>
+                )}
               </article>
             ))}
             {(!canManage && !(publicResourcesQuery.data || []).length) && <div className="carol-empty"><BookOpen/><h3>Christmas collection is being prepared</h3><p>Authorised media and communications personnel will publish approved Christmas devotionals, sermons, scripture readings and worship resources here.</p><Link to="/sermons" className="carol-text-link">Browse Chapel sermons <ExternalLink/></Link></div>}
@@ -1244,6 +1274,7 @@ export function CarolProgrammePage() {
                 <>
                   <label className="carol-field">Existing approved Media Unit upload<select name="upload" defaultValue=""><option value="">No upload selected</option>{(mediaUploadsQuery.data || []).map((upload) => <option key={upload.id} value={upload.id}>{upload.original_filename} · {(upload.size_bytes / (1024 * 1024)).toFixed(1)} MB</option>)}</select></label>
                   <label className="carol-field">Approved external media link (optional)<input name="external_url" type="url" placeholder="https://…"/></label>
+                  <label className="carol-check"><input type="checkbox" name="media_permission_confirmed"/> I confirm we have publication rights for this media and required consent for identifiable people shown or heard.</label>
                   <Link to="/app/media" className="carol-text-link"><ExternalLink/> Open existing Media Unit manager to upload files</Link>
                 </>
               ) : <p className="carol-muted">Media attachments are managed through the existing Media Unit workflow. Ask an authorised Media Unit member to upload the recording, image or video, then attach it here.</p>}
@@ -1428,6 +1459,7 @@ export function CarolProgrammePage() {
                   <label className="carol-field">Chorus<textarea name="chorus" rows={3} placeholder="Add the chorus, if applicable."/></label>
                   <label className="carol-field">Reading / presentation details<textarea name="content" rows={3} placeholder="Scripture text, prayer, or presentation notes."/></label>
                   <label className="carol-field">Approved audio URL<input name="audio_url" type="url" placeholder="https://… (optional)"/></label>
+                  <label className="carol-check"><input type="checkbox" name="publication_rights_confirmed"/> I confirm these lyrics and recordings are original, public-domain, or appropriately licensed for ChapelFlow publication.</label>
                   <button className="carol-button carol-button--secondary" type="submit" disabled={createItem.isPending || !sections.length}>Add programme item</button>
                   {!sections.length && <small>Create a programme section first.</small>}
                 </form>
@@ -1439,8 +1471,8 @@ export function CarolProgrammePage() {
                     <div className="carol-admin-section__heading"><strong>{section.title}</strong><div><button type="button" onClick={() => { const title = window.prompt("Section title", section.title); if (title?.trim()) updateSection.mutate({ id: section.id, payload: { title: title.trim() } }); }}>Edit title</button><button type="button" onClick={() => { const order = window.prompt("Display order", String(section.sort_order || 0)); if (order !== null && Number.isFinite(Number(order))) updateSection.mutate({ id: section.id, payload: { sort_order: Number(order) } }); }}>Reorder</button><button type="button" onClick={() => updateSection.mutate({ id: section.id, payload: { is_published: !section.is_published } })}>{section.is_published ? "Unpublish section" : "Publish section"}</button><button type="button" onClick={() => deleteSection.mutate(section.id)} aria-label={`Delete ${section.title}`}>Delete</button></div></div>
                     {(section.items || []).map((item) => (
                       <div className="carol-admin-item" key={item.id}>
-                        <div><strong>{item.title}</strong><small>{item.item_type} · {item.is_published ? "Published" : "Draft"}</small></div>
-                        <div><button type="button" onClick={() => updateItem.mutate({ id: item.id, payload: { is_published: !item.is_published } })}>{item.is_published ? "Unpublish" : "Publish"}</button><button type="button" onClick={() => { const nextTitle = window.prompt("Update item title", item.title); if (nextTitle?.trim()) updateItem.mutate({ id: item.id, payload: { title: nextTitle.trim() } }); }}>Edit title</button><button type="button" onClick={() => { const lyrics = window.prompt("Edit lyrics or verses", item.lyrics || ""); if (lyrics !== null) updateItem.mutate({ id: item.id, payload: { lyrics } }); }}>Edit lyrics</button><button type="button" onClick={() => { const chorus = window.prompt("Edit chorus", item.chorus || ""); if (chorus !== null) updateItem.mutate({ id: item.id, payload: { chorus } }); }}>Edit chorus</button><button type="button" onClick={() => { const order = window.prompt("Display order", String(item.sort_order || 0)); if (order !== null && Number.isFinite(Number(order))) updateItem.mutate({ id: item.id, payload: { sort_order: Number(order) } }); }}>Reorder</button><button type="button" onClick={() => deleteItem.mutate(item.id)}>Delete</button></div>
+                        <div><strong>{item.title}</strong><small>{item.item_type} · {item.is_published ? "Published" : "Draft"} · {item.publication_rights_confirmed ? "Rights confirmed" : "Rights not confirmed"}</small></div>
+                        <div><button type="button" disabled={!item.publication_rights_confirmed && Boolean(item.lyrics?.trim() || item.chorus?.trim() || item.audio_url)} onClick={() => updateItem.mutate({ id: item.id, payload: { is_published: !item.is_published } })}>{item.is_published ? "Unpublish" : "Publish"}</button><button type="button" disabled={item.is_published} onClick={() => { if (!item.publication_rights_confirmed && !window.confirm("Confirm that this hymn or recording is original, public-domain, or appropriately licensed for ChapelFlow publication.")) return; updateItem.mutate({ id: item.id, payload: { publication_rights_confirmed: !item.publication_rights_confirmed } }); }}>{item.publication_rights_confirmed ? "Rights confirmed" : "Confirm rights"}</button><button type="button" onClick={() => { const nextTitle = window.prompt("Update item title", item.title); if (nextTitle?.trim()) updateItem.mutate({ id: item.id, payload: { title: nextTitle.trim() } }); }}>Edit title</button><button type="button" onClick={() => { const lyrics = window.prompt("Edit lyrics or verses", item.lyrics || ""); if (lyrics !== null) updateItem.mutate({ id: item.id, payload: { lyrics } }); }}>Edit lyrics</button><button type="button" onClick={() => { const chorus = window.prompt("Edit chorus", item.chorus || ""); if (chorus !== null) updateItem.mutate({ id: item.id, payload: { chorus } }); }}>Edit chorus</button><button type="button" onClick={() => { const order = window.prompt("Display order", String(item.sort_order || 0)); if (order !== null && Number.isFinite(Number(order))) updateItem.mutate({ id: item.id, payload: { sort_order: Number(order) } }); }}>Reorder</button><button type="button" onClick={() => deleteItem.mutate(item.id)}>Delete</button></div>
                       </div>
                     ))}
                   </article>
