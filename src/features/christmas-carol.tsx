@@ -1254,7 +1254,7 @@ export function CarolProgrammePage() {
                     >
                       {resource.is_published ? "Unpublish" : "Publish resource"} · {resource.is_published ? "Live" : "Draft"}
                     </button>
-                    {!resource.is_published && resource.media_url && ["AUDIO", "WORSHIP", "VIDEO", "GALLERY"].includes(resource.resource_type) && !canManageMedia && <small>Media publication requires an authorised Media Unit manager.</small>}
+                    {!resource.is_published && resource.media_url && !canManageMedia && <small>Media publication requires an authorised Media Unit manager.</small>}
                   </>
                 )}
               </article>
