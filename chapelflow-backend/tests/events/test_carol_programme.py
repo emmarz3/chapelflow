@@ -120,10 +120,17 @@ class TestCarolProgramme:
         }, format="json")
         assert section_response.status_code == 201
         section = CarolSection.objects.get(programme=programme)
+        unlicensed_hymn = api_client.post("/api/v1/carol-items/", {
+            "section": str(section.id), "item_type": "HYMN",
+            "title": "Unlicensed hymn", "lyrics": "Lyrics awaiting permission",
+            "is_published": True,
+        }, format="json")
+        assert unlicensed_hymn.status_code == 400
         hymn_response = api_client.post("/api/v1/carol-items/", {
             "section": str(section.id), "item_type": "HYMN",
             "title": "O Come All Ye Faithful", "lyrics": "Verse one",
             "chorus": "Come and behold Him", "sort_order": 1, "is_published": True,
+            "publication_rights_confirmed": True,
         }, format="json")
         assert hymn_response.status_code == 201
         hymn = CarolProgrammeItem.objects.get(section=section)
