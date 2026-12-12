@@ -1,7 +1,6 @@
 /* ChapelFlow seasonal effects: visible vector snowfall with no interaction blocking. */
 .cf-christmas-snowfall,
-.cf-christmas-home-decor,
-.cf-christmas-dashboard-accents {
+.cf-christmas-home-decor {
   position: fixed;
   inset: 0;
   pointer-events: none;
@@ -173,8 +172,9 @@
   .cf-christmas-light,
   .cf-christmas-ornament,
   .cf-christmas-star,
-  .cf-christmas-decor__tree-star,
-}
+  .cf-christmas-decor__tree-star {
+    animation: none !important;
+  }
 
 /* Small brass bells and restrained snow trim complete the garland details. */
 .cf-christmas-bell {
