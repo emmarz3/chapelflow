@@ -43,8 +43,9 @@ def _seed_minimum_programme_content(api_client, programme_id):
         "is_published": True,
     }, format="json")
     assert section.status_code == 201, section.data
+    section_payload = section.data.get("data", section.data)
     item = api_client.post("/api/v1/carol-items/", {
-        "section": section.data["id"],
+        "section": section_payload["id"],
         "item_type": "OTHER",
         "title": "Opening prayer",
         "content": "Official opening prayer.",
