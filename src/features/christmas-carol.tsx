@@ -1234,13 +1234,13 @@ export function CarolProgrammePage() {
                     <button
                       type="button"
                       className="carol-text-link"
-                      disabled={!resource.is_published && Boolean(resource.media_url && ["AUDIO", "WORSHIP", "VIDEO", "GALLERY"].includes(resource.resource_type) && !canManageMedia)}
+                      disabled={!resource.is_published && Boolean(resource.media_url && !canManageMedia)}
                       onClick={() => {
                         if (resource.is_published) {
                           updateChristmasResource.mutate({ id: resource.id, payload: { is_published: false } });
                           return;
                         }
-                        const requiresMediaConsent = Boolean(resource.media_url && ["AUDIO", "WORSHIP", "VIDEO", "GALLERY"].includes(resource.resource_type));
+                        const requiresMediaConsent = Boolean(resource.media_url);
                         if (requiresMediaConsent && !canManageMedia) return;
                         if (requiresMediaConsent && !resource.media_permission_confirmed && !window.confirm("Confirm that ChapelFlow has the right to publish this recording or image and has the required consent from any identifiable people.")) return;
                         updateChristmasResource.mutate({
