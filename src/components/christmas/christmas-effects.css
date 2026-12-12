@@ -6,18 +6,18 @@
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  contain: layout paint;
 }
 .cf-christmas-snowfall {
-  z-index: 24;
+  z-index: 38;
   color: rgba(255, 255, 255, 0.96);
 }
 .cf-christmas-snowflake {
   position: absolute;
   display: block;
   color: #fff;
-  filter: drop-shadow(0 1px 2px rgba(28, 20, 40, 0.78)) drop-shadow(0 0 5px rgba(255, 255, 255, 0.62));
+  filter: drop-shadow(0 0 1.5px rgba(28, 20, 40, 0.96)) drop-shadow(0 0 5px rgba(255, 255, 255, 0.9));
   animation: cf-christmas-fall linear infinite;
+  animation-fill-mode: both;
   will-change: transform;
 }
 .cf-christmas-snowflake__shape {
@@ -27,7 +27,7 @@
   overflow: visible;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.55;
+  stroke-width: 2.15;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -39,12 +39,11 @@
   color: rgba(255, 255, 255, 0.92);
 }
 @keyframes cf-christmas-fall {
-  0% { transform: translate3d(0, -10vh, 0) rotate(0deg); }
-  50% { transform: translate3d(var(--cf-snow-drift), 48vh, 0) rotate(170deg); }
-  100% { transform: translate3d(calc(var(--cf-snow-drift) * -0.45), 112vh, 0) rotate(360deg); }
+  0% { transform: translate3d(0, -16vh, 0) rotate(0deg); }
+  100% { transform: translate3d(calc(var(--cf-snow-drift) * -0.45), 116vh, 0) rotate(360deg); }
 }
 .cf-christmas-home-decor {
-  z-index: 5;
+  z-index: 36;
   color: #d9bd78;
 }
 .cf-christmas-garland {
@@ -161,6 +160,7 @@
 @media (max-width: 720px) {
   .cf-christmas-snowfall--home .cf-christmas-snowflake:nth-child(n + 21) { display: none; }
   .cf-christmas-snowfall--dashboard .cf-christmas-snowflake:nth-child(n + 10) { display: none; }
+  .cf-christmas-snowfall--home .cf-christmas-snowflake:nth-child(n + 33) { display: none; }
   .cf-christmas-snowflake { opacity: .82 !important; }
   .cf-christmas-garland { top: max(58px, env(safe-area-inset-top)); height: 44px; }
   .cf-christmas-ornament { height: 38px; }
@@ -184,12 +184,10 @@
   .cf-christmas-decor__wreath { width: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  /* Keep snow visible but still: accessibility settings must not remove the seasonal visual. */
+  /* Preserve falling snow at a slower pace for motion-sensitive visitors. */
   .cf-christmas-snowfall .cf-christmas-snowflake {
-    top: var(--cf-snow-static-top) !important;
-    opacity: .86 !important;
-    transform: none !important;
-    animation: none !important;
+    animation-duration: 26s !important;
+    opacity: .92 !important;
     will-change: auto;
   }
   .cf-christmas-light,
