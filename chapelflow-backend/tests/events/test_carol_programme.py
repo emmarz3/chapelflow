@@ -138,3 +138,100 @@ class TestCarolProgramme:
         public = api_client.get("/api/v1/carol-programmes/public/carol-announcement-test/")
         assert public.status_code == 200
         assert public.data["data"]["announcements"] == []
+
+
+    def test_christmas_resources_outreach_and_prayer_moderation(self, api_client, branch_a, carol_admin):
+        from apps.events.models import (
+            CarolProgramme,
+            ChristmasOutreachInitiative,
+            ChristmasPrayerSubmission,
+            ChristmasResource,
+            Event,
+        )
+        from common.constants.attendance import AttendanceRequirement
+
+        event, _ = self._event(branch_a)
+        api_client.force_authenticate(user=carol_admin)
+        created = api_client.post("/api/v1/carol-programmes/", {
+            "event": str(event.id),
+            "slug": "christmas-community-test",
+            "title": "Christmas Community Test",
+            "is_published": True,
+        }, format="json")
+        assert created.status_code == 201
+        programme = CarolProgramme.objects.get(event=event)
+
+        resource_response = api_client.post("/api/v1/christmas-resources/", {
+            "programme": str(programme.id),
+            "resource_type": "DEVOTIONAL",
+            "title": "Christmas Day Reflection",
+            "summary": "A reflection on the birth of Christ.",
+            "body": "Read Luke 2 and reflect on the message of hope.",
+            "scripture_reference": "Luke 2:1-20",
+            "is_published": False,
+        }, format="json")
+        assert resource_response.status_code == 201
+        resource = ChristmasResource.objects.get(programme=programme)
+        hidden_resources = api_client.get(f"/api/v1/christmas-resources/public/?programme={programme.id}")
+        assert hidden_resources.status_code == 200
+        assert hidden_resources.data["data"] == []
+
+        published_resource = api_client.patch(
+            f"/api/v1/christmas-resources/{resource.id}/",
+            {"is_published": True},
+            format="json",
+        )
+        assert published_resource.status_code == 200
+        public_resources = api_client.get(f"/api/v1/christmas-resources/public/?programme={programme.id}")
+        assert public_resources.status_code == 200
+        assert public_resources.data["data"][0]["title"] == "Christmas Day Reflection"
+
+        outreach_response = api_client.post("/api/v1/christmas-outreach/", {
+            "branch": str(branch_a.id),
+            "title": "Christmas Kindness Visit",
+            "summary": "An approved community outreach initiative.",
+            "location": "Chrisland University",
+            "is_published": False,
+        }, format="json")
+        assert outreach_response.status_code == 201
+        outreach = ChristmasOutreachInitiative.objects.get(title="Christmas Kindness Visit")
+        assert api_client.get("/api/v1/christmas-outreach/public/").data["data"] == []
+        published_outreach = api_client.patch(
+            f"/api/v1/christmas-outreach/{outreach.id}/",
+            {"is_published": True},
+            format="json",
+        )
+        assert published_outreach.status_code == 200
+        assert api_client.get("/api/v1/christmas-outreach/public/").data["data"][0]["title"] == "Christmas Kindness Visit"
+
+        private_prayer = api_client.post("/api/v1/christmas-prayers/submit/", {
+            "body": "Please pray for my family this Christmas.",
+            "is_anonymous": True,
+            "allow_public": False,
+        }, format="json")
+        assert private_prayer.status_code == 201
+        private_record = ChristmasPrayerSubmission.objects.get(id=private_prayer.data["data"]["id"])
+        assert private_record.status == ChristmasPrayerSubmission.Status.PENDING
+        assert api_client.get("/api/v1/christmas-prayers/public/").data["data"] == []
+
+        public_prayer = api_client.post("/api/v1/christmas-prayers/submit/", {
+            "body": "Thank God for His faithfulness this year.",
+            "display_name": "A Chapel Member",
+            "is_anonymous": False,
+            "allow_public": True,
+        }, format="json")
+        assert public_prayer.status_code == 201
+        public_record = ChristmasPrayerSubmission.objects.get(id=public_prayer.data["data"]["id"])
+        assert api_client.get("/api/v1/christmas-prayers/public/").data["data"] == []
+
+        moderated = api_client.patch(
+            f"/api/v1/christmas-prayers/{public_record.id}/moderate/",
+            {"status": "APPROVED"},
+            format="json",
+        )
+        assert moderated.status_code == 200
+        approved = api_client.get("/api/v1/christmas-prayers/public/")
+        assert approved.status_code == 200
+        assert len(approved.data["data"]) == 1
+        assert approved.data["data"][0]["body"] == "Thank God for His faithfulness this year."
+        assert "created_by" not in approved.data["data"][0]
