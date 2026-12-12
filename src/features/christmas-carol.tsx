@@ -296,6 +296,11 @@ export function CarolProgrammePage() {
   const queryClient = useQueryClient();
   const canManage = Boolean(user && (user.role === "super_admin" || hasPermission(user, "events:write")));
   const canCreate = Boolean(user && (user.role === "super_admin" || hasPermission(user, "events:write")));
+  const canViewAttendance = Boolean(user && (user.role === "super_admin" || hasPermission(user, "attendance:read")));
+  const canManageMedia = Boolean(user && (
+    ["super_admin", "chaplain", "student_chaplain"].includes(user.role)
+    || hasPermission(user, "media:write")
+  ));
   const [activeTab, setActiveTab] = useState<"programme" | "live" | "collection" | "community" | "share" | "memories">("programme");
   const [search, setSearch] = useState("");
   const [fontSize, setFontSize] = useState(18);
@@ -420,6 +425,22 @@ export function CarolProgrammePage() {
     queryKey: ["christmas-prayers-pending"],
     queryFn: async () => extractList<ChristmasPrayer>(await api.get("/christmas-prayers/submissions/")),
     enabled: canManage,
+  });
+  const prayerReportsQuery = useQuery({
+    queryKey: ["christmas-prayer-reports-open"],
+    queryFn: async () => extractList<ChristmasPrayerReport>(await api.get("/christmas-prayer-reports/?status=OPEN&page=1&page_size=100")),
+    enabled: canManage,
+  });
+  const mediaUploadsQuery = useQuery({
+    queryKey: ["christmas-media-uploads"],
+    queryFn: async () => extractList<MediaUpload>(await api.get("/uploads/?category=MEDIA_CONTENT&page=1&page_size=100")),
+    enabled: canManageMedia,
+  });
+  const attendanceReportQuery = useQuery({
+    queryKey: ["carol-attendance-report", programme?.id],
+    queryFn: async () => (await api.get<{ data: CarolAttendanceReport }>(`/carol-programmes/${programme!.id}/attendance-report/`)).data,
+    enabled: canViewAttendance && Boolean(programme?.id),
+    refetchInterval: 30_000,
   });
 
   const createProgramme = useMutation({
@@ -549,6 +570,16 @@ export function CarolProgrammePage() {
       await queryClient.invalidateQueries({ queryKey: ["christmas-prayers-pending"] });
       await queryClient.invalidateQueries({ queryKey: ["christmas-prayers-public"] });
     },
+  });
+  const reportPrayer = useMutation({
+    mutationFn: ({ id, reason, details }: { id: string; reason: string; details: string }) =>
+      api.post(`/christmas-prayers/${id}/report/`, { reason, details }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["christmas-prayer-reports-open"] }),
+  });
+  const reviewPrayerReport = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: "REVIEWED" | "DISMISSED" }) =>
+      api.patch(`/christmas-prayer-reports/${id}/`, { status }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["christmas-prayer-reports-open"] }),
   });
   const openCarolAttendance = useMutation({
     mutationFn: () => api.post<{ data: { id: string; attendance_requirement: string; is_open: boolean } }>(
