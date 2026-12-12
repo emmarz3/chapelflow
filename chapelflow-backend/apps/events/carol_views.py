@@ -168,6 +168,11 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             return error_response("Complete your required authenticator setup before approving the programme.", status=403)
         if programme.is_published:
             return error_response("Unpublish the programme before approving a new version.", status=409)
+        published_sections = programme.sections.filter(is_published=True)
+        if not published_sections.exists():
+            return error_response("Add and publish at least one official programme section before approval.", status=400)
+        if not CarolProgrammeItem.objects.filter(section__in=published_sections, is_published=True).exists():
+            return error_response("Add and publish at least one official programme item before approval.", status=400)
         programme.is_approved = True
         programme.approved_by = request.user
         programme.approved_at = timezone.now()
