@@ -142,6 +142,13 @@ class TestCarolProgramme:
         hymn = CarolProgrammeItem.objects.get(section=section)
         assert hymn.lyrics == "Verse one"
 
+        premature_live = api_client.patch(
+            f"/api/v1/carol-programmes/{programme.id}/live/",
+            {"is_live": True, "current_item": str(hymn.id)},
+            format="json",
+        )
+        assert premature_live.status_code == 409
+
         _approve_and_publish(api_client, programme.id)
 
         public = api_client.get("/api/v1/carol-programmes/public/chrisland-university-carol-2026/")
@@ -253,6 +260,13 @@ class TestCarolProgramme:
         }, format="json")
         assert response.status_code == 201
         programme = CarolProgramme.objects.get(event=event)
+        premature_announcement = api_client.post("/api/v1/carol-announcements/", {
+            "programme": str(programme.id),
+            "title": "Premature event update",
+            "body": "This must not be broadcast while the programme is still a draft.",
+            "is_published": True,
+        }, format="json")
+        assert premature_announcement.status_code == 400
         empty_approval = api_client.post(
             f"/api/v1/carol-programmes/{programme.id}/approve/",
             {},
