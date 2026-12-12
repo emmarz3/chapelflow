@@ -52,6 +52,15 @@ def _notify_carol_announcement(announcement):
         lambda announcement_id=str(announcement.id): notify_carol_announcement.delay(announcement_id)
     )
 
+def _end_live_carol(programme):
+    state = getattr(programme, "live_state", None)
+    if state and (state.is_live or state.is_paused):
+        state.is_live = False
+        state.is_paused = False
+        state.ended_at = timezone.now()
+        state.save(update_fields=["is_live", "is_paused", "ended_at", "updated_at"])
+
+
 def _invalidate_programme_approval(programme):
     """Any post-approval programme edit returns the full public booklet to draft."""
     if not (programme.is_approved or programme.is_published):
@@ -63,6 +72,7 @@ def _invalidate_programme_approval(programme):
     programme.save(update_fields=[
         "is_approved", "approved_by", "approved_at", "is_published", "updated_at",
     ])
+    _end_live_carol(programme)
 
 
 def _set_event_optional(event):
@@ -153,11 +163,14 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             raise ValidationError({"is_published": "Approve the programme before publishing it."})
         content_fields = {"event", "slug", "title", "subtitle", "introduction", "theme"}
         if any(field in updates for field in content_fields):
-            serializer.save(
+            saved = serializer.save(
                 is_approved=False, approved_by=None, approved_at=None, is_published=False,
             )
+            _end_live_carol(saved)
         else:
-            serializer.save()
+            saved = serializer.save()
+            if updates.get("is_published") is False:
+                _end_live_carol(saved)
 
     @action(detail=True, methods=["post"], url_path="approve")
     def approve(self, request, pk=None):
@@ -191,6 +204,7 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         programme = CarolProgramme.objects.filter(
             slug=slug,
             is_published=True,
+            is_approved=True,
             event__is_public=True,
             event__branch__is_active=True,
         ).select_related(
@@ -547,6 +561,7 @@ class ChristmasResourceViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         queryset = ChristmasResource.objects.filter(
             is_published=True,
             programme__is_published=True,
+            programme__is_approved=True,
             programme__event__is_public=True,
             programme__event__branch__is_active=True,
         ).select_related("programme", "upload").order_by("sort_order", "-published_on", "created_at")
