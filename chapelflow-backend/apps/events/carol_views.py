@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -153,10 +155,10 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             schedule = EventSchedule.objects.select_for_update().filter(
                 event_id=programme.event_id,
                 is_cancelled=False,
-                occurrence_start__gte=now - timezone.timedelta(days=1),
+                occurrence_start__gte=now - timedelta(days=1),
             ).order_by("occurrence_start").first()
-            if schedule is None:
-                return error_response("No valid Carol event occurrence is available for check-in.", status=400)
+            if schedule is None or schedule.occurrence_end <= now:
+                return error_response("No current or upcoming Carol event occurrence is available for check-in.", status=400)
 
             session = AttendanceSession.objects.select_for_update().filter(
                 event_schedule=schedule,
@@ -183,8 +185,8 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
                         )
                     session.attendance_requirement = AttendanceRequirement.OPTIONAL
                     session.save(update_fields=["attendance_requirement"])
-                if not session.is_open or session.state == AttendanceSessionState.CLOSED:
-                    return error_response("The existing Carol attendance session is closed and cannot be reopened.", status=409)
+                if not session.is_open or session.state != AttendanceSessionState.OPEN:
+                    return error_response("The existing Carol attendance session is paused or closed and cannot be reopened. Create a new event occurrence if another session is required.", status=409)
 
         return success_response(
             AttendanceSessionSerializer(session).data,
