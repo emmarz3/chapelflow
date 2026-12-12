@@ -279,7 +279,7 @@ export function ChristmasHomeBanner() {
   if (settings.data?.data?.active === false || settings.data?.data?.homepage_banner_enabled === false || settings.data?.data?.carol_hub_enabled === false || settings.data?.data?.event_visibility_enabled === false) return null;
   return (
     <section className="carol-home-banner">
-      <div className="carol-home-banner__decoration" aria-hidden="true"><Snowflake/><Sparkles/><Snowflake/></div>
+      {settings.data?.data?.decorations_enabled !== false && <div className="carol-home-banner__decoration" aria-hidden="true"><Snowflake/><Sparkles/><Snowflake/></div>}
       <div>
         <span className="carol-eyebrow">Christmas at Chrisland University Chapel</span>
         <h2>Celebrate the University Carol with ChapelFlow</h2>
