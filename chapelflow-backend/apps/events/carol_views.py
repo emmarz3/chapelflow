@@ -68,6 +68,19 @@ def _notify_carol_announcement(announcement):
         )
 
 
+def _invalidate_programme_approval(programme):
+    """Any post-approval programme edit returns the full public booklet to draft."""
+    if not (programme.is_approved or programme.is_published):
+        return
+    programme.is_approved = False
+    programme.approved_by = None
+    programme.approved_at = None
+    programme.is_published = False
+    programme.save(update_fields=[
+        "is_approved", "approved_by", "approved_at", "is_published", "updated_at",
+    ])
+
+
 def _set_event_optional(event):
     """Set future Carol sessions to OPTIONAL without rewriting attendance history."""
     sessions = AttendanceSession.objects.filter(
@@ -105,6 +118,7 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         "partial_update": PermissionCodes.EVENTS_UPDATE,
         "destroy": PermissionCodes.EVENTS_DELETE,
         "public": None,
+        "approve": PermissionCodes.EVENTS_UPDATE,
         "live": PermissionCodes.EVENTS_UPDATE,
         "attendance_session": PermissionCodes.ATTENDANCE_CREATE,
         "attendance_report": PermissionCodes.ATTENDANCE_VIEW,
@@ -133,6 +147,9 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         if not event.is_public:
             from rest_framework.exceptions import ValidationError
             raise ValidationError({"event": "The linked event must be public for the public Carol programme."})
+        if serializer.validated_data.get("is_published"):
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({"is_published": "Create the programme as a draft, preview it and approve it before publishing."})
         try:
             _set_event_optional(event)
         except ValueError as exc:
@@ -145,7 +162,36 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         if not _can_manage_programme(self.request.user, programme):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("You cannot manage this Carol programme.")
-        serializer.save()
+        updates = serializer.validated_data
+        if updates.get("is_published") is True and not programme.is_approved:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({"is_published": "Approve the programme before publishing it."})
+        content_fields = {"event", "slug", "title", "subtitle", "introduction", "theme", "livestream_url"}
+        if any(field in updates for field in content_fields):
+            serializer.save(
+                is_approved=False, approved_by=None, approved_at=None, is_published=False,
+            )
+        else:
+            serializer.save()
+
+    @action(detail=True, methods=["post"], url_path="approve")
+    def approve(self, request, pk=None):
+        programme = self.get_object()
+        if not _can_manage_programme(request.user, programme, PermissionCodes.EVENTS_UPDATE):
+            return error_response("You are not authorised to approve this Carol programme.", status=403)
+        if not user_has_completed_required_mfa(request.user):
+            return error_response("Complete your required authenticator setup before approving the programme.", status=403)
+        if programme.is_published:
+            return error_response("Unpublish the programme before approving a new version.", status=409)
+        programme.is_approved = True
+        programme.approved_by = request.user
+        programme.approved_at = timezone.now()
+        programme.save(update_fields=["is_approved", "approved_by", "approved_at", "updated_at"])
+        return success_response({
+            "id": str(programme.id),
+            "is_approved": programme.is_approved,
+            "approved_at": programme.approved_at,
+        }, message="Carol programme approved and ready to publish.")
 
     @action(detail=False, methods=["get"], url_path=r"public/(?P<slug>[^/.]+)")
     def public(self, request, slug=None):
@@ -351,13 +397,21 @@ class CarolSectionViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         if not _can_manage_programme(self.request.user, programme):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("You cannot manage this programme.")
-        serializer.save()
+        section = serializer.save()
+        _invalidate_programme_approval(section.programme)
 
     def perform_update(self, serializer):
-        if not _can_manage_programme(self.request.user, self.get_object().programme):
+        section = self.get_object()
+        if not _can_manage_programme(self.request.user, section.programme):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("You cannot manage this programme.")
-        serializer.save()
+        section = serializer.save()
+        _invalidate_programme_approval(section.programme)
+
+    def perform_destroy(self, instance):
+        programme = instance.programme
+        instance.delete()
+        _invalidate_programme_approval(programme)
 
 
 class CarolProgrammeItemViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
@@ -381,13 +435,22 @@ class CarolProgrammeItemViewSet(BranchScopedQuerysetMixin, StandardModelViewSet)
         if not _can_manage_programme(self.request.user, section.programme):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("You cannot manage this programme.")
-        serializer.save()
+        item = serializer.save()
+        _invalidate_programme_approval(item.section.programme)
 
     def perform_update(self, serializer):
-        if not _can_manage_programme(self.request.user, self.get_object().section.programme):
+        item = self.get_object()
+        programme = item.section.programme
+        if not _can_manage_programme(self.request.user, programme):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("You cannot manage this programme.")
-        serializer.save()
+        item = serializer.save()
+        _invalidate_programme_approval(item.section.programme)
+
+    def perform_destroy(self, instance):
+        programme = instance.section.programme
+        instance.delete()
+        _invalidate_programme_approval(programme)
 
 
 class CarolAnnouncementViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
