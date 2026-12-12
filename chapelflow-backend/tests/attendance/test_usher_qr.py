@@ -431,3 +431,49 @@ class UsherQrAttendanceTests(TestCase):
         self.assertEqual(record.status, AttendanceStatus.PRESENT)
         self.assertEqual(record.session.attendance_requirement, AttendanceRequirement.OPTIONAL)
 
+
+
+    def test_usher_can_request_a_specific_branch_authorized_open_session(self):
+        newer_session = AttendanceSession.objects.create(
+            branch=self.branch,
+            label="Newer open service",
+            attendance_requirement=AttendanceRequirement.REQUIRED,
+        )
+        client = APIClient()
+        client.force_authenticate(self.usher)
+
+        selected = client.get(
+            f"/api/v1/attendance/checkpoint/token/?session_id={self.session.id}",
+        )
+        self.assertEqual(selected.status_code, 200, selected.data)
+        self.assertEqual(selected.data["data"]["session"]["id"], str(self.session.id))
+
+        # Without an explicit session, the existing default still chooses the latest open session.
+        default = client.get("/api/v1/attendance/checkpoint/token/")
+        self.assertEqual(default.status_code, 200, default.data)
+        self.assertEqual(default.data["data"]["session"]["id"], str(newer_session.id))
+
+        other_branch = Branch.objects.create(
+            organization=self.branch.organization,
+            name="Other Chapel Branch",
+            branch_type="CHAPEL",
+        )
+        foreign_session = AttendanceSession.objects.create(
+            branch=other_branch,
+            label="Another branch service",
+        )
+        foreign = client.get(
+            f"/api/v1/attendance/checkpoint/token/?session_id={foreign_session.id}",
+        )
+        self.assertEqual(foreign.status_code, 404)
+
+        closed = AttendanceSession.objects.create(
+            branch=self.branch,
+            label="Closed Carol rehearsal",
+            is_open=False,
+            state=AttendanceSessionState.CLOSED,
+        )
+        unavailable = client.get(
+            f"/api/v1/attendance/checkpoint/token/?session_id={closed.id}",
+        )
+        self.assertEqual(unavailable.status_code, 409)
