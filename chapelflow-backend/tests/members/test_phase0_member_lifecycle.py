@@ -83,7 +83,7 @@ class TestSelfRegistrationPipeline:
         # Registration acknowledges account creation; credentials are issued
         # only by the explicit sign-in endpoint.
         login = api_client.post("/api/v1/auth/login/", {
-            "matric_no": "SWE/2025/010",
+            "identifier": " swe/2025/010 ",
             "password": "StrongPass123!",
         })
         assert login.status_code == 200

@@ -261,8 +261,8 @@ class LocalSuperAdminSetupView(APIView):
 class LoginView(APIView):
     """
     POST /api/v1/auth/login/
-    Accepts {matric_no, password} for students/members OR
-    {email, password} for staff/admins. See serializers.LoginSerializer.
+    Accepts {identifier, password} for the frontend, plus the legacy
+    {matric_no, password} and {email, password} forms.
     """
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
@@ -271,8 +271,19 @@ class LoginView(APIView):
     def post(self, request):
         serializer = LoginSerializer(data=request.data, context={"request": request})
         if not serializer.is_valid():
-            identifier = request.data.get("matric_no") or request.data.get("email") or ""
-            record_login(None, request, successful=False, failure_reason="invalid_credentials", identifier_attempted=str(identifier))
+            identifier = (
+                request.data.get("identifier")
+                or request.data.get("matric_no")
+                or request.data.get("email")
+                or ""
+            )
+            record_login(
+                None,
+                request,
+                successful=False,
+                failure_reason="invalid_credentials",
+                identifier_attempted=str(identifier).strip(),
+            )
             from apps.audit.models import AuditAction
             from apps.audit.services import write_audit_log
             write_audit_log(AuditAction.LOGIN, "accounts.User", metadata={"successful": False})

@@ -714,7 +714,7 @@ describe("Django API integration", () => {
     }));
     vi.stubGlobal("fetch", fetch);
 
-    await expect(apiRequest("/auth/login", { method: "POST", body: JSON.stringify({ identifier: "SWE/2024/005", password: "secret" }) }))
+    await expect(apiRequest("/auth/login", { method: "POST", body: JSON.stringify({ identifier: " SWE/2024/005 ", password: "secret" }) }))
       .resolves.toMatchObject({ data: { id: "user-1", role: "member", name: "Ada Test", permissions: ["dashboard:view", "events:read"] } });
 
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -722,6 +722,23 @@ describe("Django API integration", () => {
     expect(url).toBe("/api/v1/auth/login/");
     expect(init.credentials).toBe("include");
     expect(JSON.parse(init.body)).toEqual({ matric_no: "SWE/2024/005", password: "secret" });
+  });
+
+  it("maps a trimmed email identifier to the Django email login field", async () => {
+    const fetch = vi.fn().mockResolvedValue(response({
+      data: { user: { id: "staff-1", role: "CHAPEL_ADMIN", first_name: "Ada", last_name: "Test", email: "ada@example.edu.ng" } },
+    }));
+    vi.stubGlobal("fetch", fetch);
+
+    await apiRequest("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ identifier: " ADA@EXAMPLE.EDU.NG ", password: "secret" }),
+    });
+
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({
+      email: "ADA@EXAMPLE.EDU.NG",
+      password: "secret",
+    });
   });
 
   it("maps Django pagination, filters, and member fields", async () => {
