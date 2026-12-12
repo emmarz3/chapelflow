@@ -371,6 +371,8 @@ class CarolProgrammeViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
         state, _ = CarolLiveState.objects.get_or_create(programme=programme)
         was_live = state.is_live
         updates = serializer.validated_data
+        if updates.get("is_live") is True and not (programme.is_approved and programme.is_published):
+            return error_response("Approve and publish the Carol programme before starting Live Carol.", status=409)
         if updates.get("is_paused") is True and not (updates.get("is_live", state.is_live)):
             return error_response("Start Live Carol before pausing the programme.", status=400)
         for field, value in updates.items():
@@ -493,6 +495,9 @@ class CarolAnnouncementViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("You cannot publish announcements for this programme.")
         published = serializer.validated_data.get("is_published", False)
+        if published and not (programme.is_approved and programme.is_published):
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({"is_published": "Approve and publish the Carol programme before sending event announcements."})
         announcement = serializer.save(
             created_by=self.request.user,
             published_at=timezone.now() if published else None,
@@ -507,6 +512,9 @@ class CarolAnnouncementViewSet(BranchScopedQuerysetMixin, StandardModelViewSet):
             raise PermissionDenied("You cannot update this announcement.")
         updates = serializer.validated_data
         if updates.get("is_published") is True and not announcement.is_published:
+            if not (announcement.programme.is_approved and announcement.programme.is_published):
+                from rest_framework.exceptions import ValidationError
+                raise ValidationError({"is_published": "Approve and publish the Carol programme before sending event announcements."})
             saved = serializer.save(published_at=timezone.now())
             _notify_carol_announcement(saved)
         elif updates.get("is_published") is False:
